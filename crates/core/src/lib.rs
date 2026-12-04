@@ -1,9 +1,10 @@
 pub mod commands;
 pub mod content;
+pub mod planned;
 pub mod runtime;
 
-pub use runtime::{args, command, output, prompt};
 pub use content::{archive, snapshot, source};
+pub use runtime::{args, command, output, prompt};
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -14,12 +15,16 @@ pub use runtime::args::{
     is_combined_short, resolve_bool_precedence, resolve_boolean, resolve_text, validate_alias,
 };
 pub use runtime::command::{
-    Command, CommandContext, CommandError, CommandMetadata, CommandResult, Group,
-    RegistrationError, Registry,
+    Clipboard, Command, CommandContext, CommandError, CommandMetadata, CommandResult, Group,
+    RegistrationError, Registry, Services,
 };
 pub use runtime::output::{ErrorBody, ErrorEnvelope, OutputFormat, RenderOutput};
 pub use runtime::prompt::{
     InquirePrompter, InteractionMode, PromptError, Prompter, is_tty, resolve_mode,
+};
+
+pub use planned::{
+    Authorization, Plan, PlannedCapabilities, PlannedCommand, PlannedOutcome, run_planned,
 };
 
 /// Entry point shared by every binary in `crates/cli`.
