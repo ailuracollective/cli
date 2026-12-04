@@ -1,4 +1,3 @@
-
 use crate::Error;
 use crate::RunContext;
 use crate::cli::SyncRequest;
