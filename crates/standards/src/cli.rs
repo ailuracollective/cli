@@ -116,6 +116,28 @@ pub enum VersionsIntent {
     Download(String),
 }
 
+impl Command {
+    pub fn supported_formats(&self) -> &'static [ailura_core::OutputFormat] {
+        match self {
+            Command::Show { .. } => &[
+                ailura_core::OutputFormat::Human,
+                ailura_core::OutputFormat::Json,
+                ailura_core::OutputFormat::Raw,
+            ],
+            _ => &[
+                ailura_core::OutputFormat::Human,
+                ailura_core::OutputFormat::Json,
+            ],
+        }
+    }
+}
+
+impl Standards {
+    pub fn supported_formats(&self) -> &'static [ailura_core::OutputFormat] {
+        self.command.supported_formats()
+    }
+}
+
 impl VersionsRequest {
     pub fn intent(&self) -> VersionsIntent {
         match (&self.download, self.remote) {

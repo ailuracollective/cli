@@ -89,11 +89,8 @@ pub fn local(store: &Store, repo: &str, ctx: &mut RunContext<'_>) -> Result<(), 
     };
 
     if ctx.format == ailura_core::OutputFormat::Json {
-        writeln!(
-            ctx.stdout,
-            "{}",
-            serde_json::to_string(&out).map_err(|e| Error::Remote(e.to_string()))?
-        )?;
+        ailura_core::output::write_json_line(ctx.stdout, &out)
+            .map_err(|e| Error::Remote(e.to_string()))?;
         return Ok(());
     }
 
@@ -141,11 +138,8 @@ pub fn remote(
     };
 
     if ctx.format == ailura_core::OutputFormat::Json {
-        writeln!(
-            ctx.stdout,
-            "{}",
-            serde_json::to_string(&out).map_err(|e| Error::Remote(e.to_string()))?
-        )?;
+        ailura_core::output::write_json_line(ctx.stdout, &out)
+            .map_err(|e| Error::Remote(e.to_string()))?;
         return Ok(());
     }
 
@@ -201,11 +195,8 @@ pub fn download(
     };
 
     if ctx.format == ailura_core::OutputFormat::Json {
-        writeln!(
-            ctx.stdout,
-            "{}",
-            serde_json::to_string(&out).map_err(|e| Error::Remote(e.to_string()))?
-        )?;
+        ailura_core::output::write_json_line(ctx.stdout, &out)
+            .map_err(|e| Error::Remote(e.to_string()))?;
         return Ok(());
     }
     if out.downloaded {

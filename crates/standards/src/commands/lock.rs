@@ -147,11 +147,8 @@ pub fn run(
         pending: pending.clone(),
     };
     if ctx.format == ailura_core::OutputFormat::Json {
-        writeln!(
-            ctx.stdout,
-            "{}",
-            serde_json::to_string(&out).map_err(|e| Error::Remote(e.to_string()))?
-        )?;
+        ailura_core::output::write_json_line(ctx.stdout, &out)
+            .map_err(|e| Error::Remote(e.to_string()))?;
     } else {
         if out.dry_run {
             writeln!(ctx.stdout, "dry-run: lock evaluated for {}", out.path)?;

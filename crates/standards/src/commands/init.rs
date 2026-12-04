@@ -38,11 +38,8 @@ pub fn run(
         warnings: result.warnings.clone(),
     };
     if ctx.format == ailura_core::OutputFormat::Json {
-        writeln!(
-            ctx.stdout,
-            "{}",
-            serde_json::to_string(&out).map_err(|e| Error::Remote(e.to_string()))?
-        )?;
+        ailura_core::output::write_json_line(ctx.stdout, &out)
+            .map_err(|e| Error::Remote(e.to_string()))?;
     } else {
         // human/summary already streamed to stderr as diagnostics; emit final result line to stdout.
         if out.dry_run {

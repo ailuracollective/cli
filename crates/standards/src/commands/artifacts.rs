@@ -46,8 +46,8 @@ pub fn list(group: &Standards, ctx: &mut RunContext<'_>) -> Result<(), Error> {
     let out = build_list(&snapshot)?;
     match ctx.format {
         ailura_core::OutputFormat::Json => {
-            let json = serde_json::to_string(&out).map_err(|e| Error::Remote(e.to_string()))?;
-            writeln!(ctx.stdout, "{json}")?;
+            ailura_core::output::write_json_line(ctx.stdout, &out)
+                .map_err(|e| Error::Remote(e.to_string()))?;
         }
         ailura_core::OutputFormat::Human | ailura_core::OutputFormat::Raw => {
             // raw not supported by list; but caller validates. Human is default.
@@ -65,8 +65,8 @@ pub fn show(group: &Standards, path: &str, ctx: &mut RunContext<'_>) -> Result<(
     }
     if ctx.format == ailura_core::OutputFormat::Json {
         let out = build_show(&snapshot, path)?;
-        let json = serde_json::to_string(&out).map_err(|e| Error::Remote(e.to_string()))?;
-        writeln!(ctx.stdout, "{json}")?;
+        ailura_core::output::write_json_line(ctx.stdout, &out)
+            .map_err(|e| Error::Remote(e.to_string()))?;
         return Ok(());
     }
     render_show_human(&snapshot, path, ctx.stdout)

@@ -59,16 +59,11 @@ fn register_standards(registry: &mut Registry) -> Result<(), RegistrationError> 
         let group = standards::Group::from_arg_matches(matches)
             .map_err(|err| CommandError::invalid_usage(err.to_string()))?;
 
-        // Validate output format per standards subcommand.
-        let supported: &[OutputFormat] = match &group.command {
-            standards::Subcommand::Show { .. } => {
-                &[OutputFormat::Human, OutputFormat::Json, OutputFormat::Raw]
-            }
-            _ => &[OutputFormat::Human, OutputFormat::Json],
-        };
+        // Validate output format per standards subcommand (capability owned by standards).
+        let supported = group.supported_formats();
         if !supported.contains(&ctx.format) {
             return Err(CommandError::invalid_usage(format!(
-                "output format '{}' is not supported by 'show' in this context",
+                "output format '{}' is not supported by this command",
                 ctx.format.as_str()
             )));
         }

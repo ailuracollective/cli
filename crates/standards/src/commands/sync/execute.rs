@@ -137,11 +137,8 @@ pub(super) fn execute_remote_sync(
                 "delete": delete_count,
                 "failed": 0,
             });
-            writeln!(
-                ctx.stdout,
-                "{}",
-                serde_json::to_string(&out).map_err(|e| Error::Remote(e.to_string()))?
-            )?;
+            ailura_core::output::write_json_line(ctx.stdout, &out)
+                .map_err(|e| Error::Remote(e.to_string()))?;
         } else {
             writeln!(
                 ctx.stdout,
@@ -166,11 +163,8 @@ pub(super) fn execute_remote_sync(
     {
         if format == ailura_core::OutputFormat::Json {
             let out = serde_json::json!({"command":"sync","repository":repo,"cancelled":true,"synced":0,"deleted":0,"failed":0});
-            writeln!(
-                ctx.stdout,
-                "{}",
-                serde_json::to_string(&out).map_err(|e| Error::Remote(e.to_string()))?
-            )?;
+            ailura_core::output::write_json_line(ctx.stdout, &out)
+                .map_err(|e| Error::Remote(e.to_string()))?;
         } else {
             writeln!(
                 ctx.stdout,
@@ -234,11 +228,8 @@ pub(super) fn execute_remote_sync(
             "deleted": deleted.deleted.len(),
             "failed": failed,
         });
-        writeln!(
-            ctx.stdout,
-            "{}",
-            serde_json::to_string(&out).map_err(|e| Error::Remote(e.to_string()))?
-        )?;
+        ailura_core::output::write_json_line(ctx.stdout, &out)
+            .map_err(|e| Error::Remote(e.to_string()))?;
     } else {
         writeln!(
             ctx.stdout,
