@@ -121,9 +121,8 @@ pub fn validate_exact_version(value: &str) -> Result<(), String> {
             "source.version must be an exact resolved version without a constraint operator, got '{value}'"
         ));
     }
-    validate_semver(value).map_err(|e| {
-        format!("source.version must be a semantic version, got '{value}': {e}")
-    })
+    validate_semver(value)
+        .map_err(|e| format!("source.version must be a semantic version, got '{value}': {e}"))
 }
 
 pub fn split_semver_suffix(value: &str) -> (&str, Option<&str>) {
@@ -201,10 +200,7 @@ pub fn looks_like_constraint(value: &str) -> bool {
 
 pub fn select_matching_version(constraint: &str, versions: &[String]) -> Option<String> {
     let selector = VersionSelector::parse(constraint).ok()?;
-    versions
-        .iter()
-        .find(|v| selector.matches(v))
-        .cloned()
+    versions.iter().find(|v| selector.matches(v)).cloned()
 }
 
 #[cfg(test)]

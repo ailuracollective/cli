@@ -1,5 +1,5 @@
-use crate::Error;
 use super::{CaseMismatch, Label, LocalConfig};
+use crate::Error;
 pub use crate::domain::labels::composition::RESERVED_FAMILIES;
 
 pub fn effective_labels(core: &[Label], local: &LocalConfig) -> Result<Vec<Label>, Error> {
@@ -18,23 +18,33 @@ pub fn unmanaged_label_names(remote: &[String], managed: &[Label]) -> Vec<String
 pub fn case_mismatches(remote: &[String], managed: &[Label]) -> Vec<CaseMismatch> {
     crate::domain::labels::reconciliation::case_mismatches(remote, managed)
         .into_iter()
-        .map(|m| CaseMismatch { remote: m.remote, canonical: m.canonical })
+        .map(|m| CaseMismatch {
+            remote: m.remote,
+            canonical: m.canonical,
+        })
         .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::{effective_labels, unmanaged_label_names};
-    use crate::labels::local::parse_local_config;
     use crate::labels::Label;
+    use crate::labels::local::parse_local_config;
 
     fn label(name: &str, description: &str) -> Label {
-        Label { name: name.to_string(), color: "0E8A16".to_string(), description: description.to_string() }
+        Label {
+            name: name.to_string(),
+            color: "0E8A16".to_string(),
+            description: description.to_string(),
+        }
     }
 
     #[test]
     fn applies_overrides_and_drops_to_core_labels() {
-        let core = vec![label("type:bug", "[Ailura] Bug."), label("type:legacy", "[Ailura] Legacy.")];
+        let core = vec![
+            label("type:bug", "[Ailura] Bug."),
+            label("type:legacy", "[Ailura] Legacy."),
+        ];
         let config = parse_local_config(
             "label-overrides:\n  - name: type:bug\n    field: color\n    value: ABCDEF\n  - name: type:bug\n    field: description\n    value: Custom bug description\ndrops:\n  - name: type:legacy\n    reason: unused\n",
         ).expect("parse local config");

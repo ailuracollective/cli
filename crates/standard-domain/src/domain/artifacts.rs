@@ -20,7 +20,12 @@ pub struct ArtifactChangeset {
 }
 
 impl ArtifactChangeset {
-    pub fn compare(path: impl Into<String>, desired: &[u8], existing: Option<&[u8]>, force: bool) -> ArtifactChange {
+    pub fn compare(
+        path: impl Into<String>,
+        desired: &[u8],
+        existing: Option<&[u8]>,
+        force: bool,
+    ) -> ArtifactChange {
         let path = path.into();
         let kind = match existing {
             None => ChangeKind::Create,
@@ -38,9 +43,21 @@ mod tests {
 
     #[test]
     fn compare_reports_expected_kinds() {
-        assert_eq!(ArtifactChangeset::compare("a", b"x", None, false).kind, ChangeKind::Create);
-        assert_eq!(ArtifactChangeset::compare("a", b"x", Some(b"x"), false).kind, ChangeKind::Unchanged);
-        assert_eq!(ArtifactChangeset::compare("a", b"x", Some(b"y"), false).kind, ChangeKind::Conflict);
-        assert_eq!(ArtifactChangeset::compare("a", b"x", Some(b"y"), true).kind, ChangeKind::Update);
+        assert_eq!(
+            ArtifactChangeset::compare("a", b"x", None, false).kind,
+            ChangeKind::Create
+        );
+        assert_eq!(
+            ArtifactChangeset::compare("a", b"x", Some(b"x"), false).kind,
+            ChangeKind::Unchanged
+        );
+        assert_eq!(
+            ArtifactChangeset::compare("a", b"x", Some(b"y"), false).kind,
+            ChangeKind::Conflict
+        );
+        assert_eq!(
+            ArtifactChangeset::compare("a", b"x", Some(b"y"), true).kind,
+            ChangeKind::Update
+        );
     }
 }

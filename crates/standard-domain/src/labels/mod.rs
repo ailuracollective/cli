@@ -10,8 +10,8 @@ pub use manifest::{load_canonical_labels, parse_manifest, render_yaml};
 pub use protect::{deletion_limit, deletion_plan, deletion_threshold_exceeded};
 pub use remote::{delete_unmanaged_with_keep, list_remote_labels, sync};
 
+pub use crate::domain::labels::composition::{AILURA_CUSTOM_MARKER, AILURA_MARKER};
 pub use crate::domain::overrides::Label;
-pub use crate::domain::labels::composition::{AILURA_MARKER, AILURA_CUSTOM_MARKER};
 
 impl Label {
     pub fn is_ailura(&self) -> bool {

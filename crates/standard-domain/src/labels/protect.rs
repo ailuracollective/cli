@@ -35,7 +35,18 @@ mod tests {
     #[test]
     fn default_patterns_protect_factory_and_release_labels_case_insensitively() {
         for name in [
-            "ai","AI","ai/run","AI/review","factory/run","Factory/Done","release/v1","RELEASE/created","autorelease/published","AutoRelease/Tagged","autorelease: pending","autorelease: tagged",
+            "ai",
+            "AI",
+            "ai/run",
+            "AI/review",
+            "factory/run",
+            "Factory/Done",
+            "release/v1",
+            "RELEASE/created",
+            "autorelease/published",
+            "AutoRelease/Tagged",
+            "autorelease: pending",
+            "autorelease: tagged",
         ] {
             assert!(is_protected(name, &[]), "{name} must be protected");
         }
@@ -58,11 +69,22 @@ mod tests {
     #[test]
     fn deletion_plan_partitions_protected_labels_without_losing_remote_order() {
         let managed = vec![label("Type:Bug")];
-        let remote = strings(&["type:bug","AI","repository-only","factory/run","old-one","release/v1","other"]);
+        let remote = strings(&[
+            "type:bug",
+            "AI",
+            "repository-only",
+            "factory/run",
+            "old-one",
+            "release/v1",
+            "other",
+        ]);
         let keep = strings(&["old-*"]);
         let plan = deletion_plan(&remote, &managed, &keep);
         assert_eq!(plan.planned, strings(&["repository-only", "other"]));
-        assert_eq!(plan.protected, strings(&["AI","factory/run","old-one","release/v1"]));
+        assert_eq!(
+            plan.protected,
+            strings(&["AI", "factory/run", "old-one", "release/v1"])
+        );
     }
 
     #[test]

@@ -1,5 +1,5 @@
-use crate::domain::overrides::Label;
 use super::composition::same_name;
+use crate::domain::overrides::Label;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CaseMismatch {

@@ -74,14 +74,30 @@ impl AdoptionManifest {
     }
 
     pub fn apply(&mut self, input: AdoptionInput) {
-        if let Decision::Set(v) = input.codeowners { self.codeowners = v; }
-        if let Decision::Set(v) = input.policy { self.policy = v; }
-        if let Decision::Set(v) = input.status_comment { self.status_comment = v; }
-        if let Decision::Set(v) = input.comment_author { self.comment_author = v; }
-        if let Decision::Set(v) = input.comment_token { self.comment_token = v; }
-        if let Decision::Set(v) = input.release { self.release = v; }
-        if let Decision::Set(v) = input.deploy { self.deploy = v; }
-        if let Decision::Set(v) = input.conventions { self.conventions = v; }
+        if let Decision::Set(v) = input.codeowners {
+            self.codeowners = v;
+        }
+        if let Decision::Set(v) = input.policy {
+            self.policy = v;
+        }
+        if let Decision::Set(v) = input.status_comment {
+            self.status_comment = v;
+        }
+        if let Decision::Set(v) = input.comment_author {
+            self.comment_author = v;
+        }
+        if let Decision::Set(v) = input.comment_token {
+            self.comment_token = v;
+        }
+        if let Decision::Set(v) = input.release {
+            self.release = v;
+        }
+        if let Decision::Set(v) = input.deploy {
+            self.deploy = v;
+        }
+        if let Decision::Set(v) = input.conventions {
+            self.conventions = v;
+        }
     }
 
     pub fn uses_release_please(&self) -> bool {
@@ -128,7 +144,10 @@ mod tests {
     fn repo_precedence_flag_then_record_then_canonical() {
         assert_eq!(resolve_repo(None, None), DEFAULT_REPO);
         assert_eq!(resolve_repo(None, Some("acme/recorded")), "acme/recorded");
-        assert_eq!(resolve_repo(Some("acme/flag"), Some("acme/recorded")), "acme/flag");
+        assert_eq!(
+            resolve_repo(Some("acme/flag"), Some("acme/recorded")),
+            "acme/flag"
+        );
     }
 
     #[test]

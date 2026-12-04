@@ -67,7 +67,9 @@ impl Adoption {
             codeowners: match &self.codeowners {
                 CodeownersMode::Keep => crate::domain::adoption::CodeownersDecision::Keep,
                 CodeownersMode::Skip => crate::domain::adoption::CodeownersDecision::Skip,
-                CodeownersMode::Owners(v) => crate::domain::adoption::CodeownersDecision::Owners(v.clone()),
+                CodeownersMode::Owners(v) => {
+                    crate::domain::adoption::CodeownersDecision::Owners(v.clone())
+                }
             },
             policy: self.policy,
             status_comment: self.status_comment,

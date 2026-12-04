@@ -27,7 +27,9 @@ fn resolve_version_selector(transport: &dyn Transport, selector: &str) -> Result
     let selector = selector.trim();
     if crate::download::version_policy::looks_like_constraint(selector) {
         let versions = transport.versions()?;
-        if let Some(found) = crate::download::version_policy::select_matching_version(selector, &versions) {
+        if let Some(found) =
+            crate::download::version_policy::select_matching_version(selector, &versions)
+        {
             return Ok(found);
         }
         return Err(Error::NoSuchVersion {

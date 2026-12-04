@@ -15,7 +15,7 @@ use crate::Error;
 
 pub use crate::domain::manifest::{
     Capability, Channel, Manifest, ModuleOptions, OptionValue, Project, Release, ReleaseMode,
-    ScalarValue, SCHEMA_VERSION, Source, validate_module_id, validate_option_key,
+    SCHEMA_VERSION, ScalarValue, Source, validate_module_id, validate_option_key,
 };
 
 /// Repository-relative path to the declarative manifest.
@@ -50,7 +50,6 @@ impl Manifest {
         fs::write(&path, doc.to_string())?;
         Ok(path)
     }
-
 }
 
 fn manifest_error(path: &Path, reason: impl fmt::Display) -> Error {
@@ -192,7 +191,6 @@ fn parse_module_options(item: &Item, modules: &[String]) -> Result<Vec<ModuleOpt
     }
     Ok(result)
 }
-
 
 fn parse_option_value(item: &Item) -> Result<OptionValue, String> {
     let Some(value) = item.as_value() else {

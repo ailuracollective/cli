@@ -1,6 +1,6 @@
-use crate::domain::overrides::Label;
 use super::composition::same_name;
 use super::reconciliation::unmanaged_label_names;
+use crate::domain::overrides::Label;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LabelChange {
@@ -71,12 +71,22 @@ mod tests {
     use crate::domain::overrides::Label;
 
     fn label(name: &str) -> Label {
-        Label { name: name.into(), color: "0E8A16".into(), description: "[Ailura] x".into() }
+        Label {
+            name: name.into(),
+            color: "0E8A16".into(),
+            description: "[Ailura] x".into(),
+        }
     }
 
     #[test]
     fn protects_reserved_families_case_insensitively() {
-        for name in ["ai", "AI/run", "factory/x", "release/v1", "autorelease: tagged"] {
+        for name in [
+            "ai",
+            "AI/run",
+            "factory/x",
+            "release/v1",
+            "autorelease: tagged",
+        ] {
             assert!(is_protected(name, &[]), "{name}");
         }
         assert!(!is_protected("type:bug", &[]));
