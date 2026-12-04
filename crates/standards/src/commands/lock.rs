@@ -146,8 +146,8 @@ pub fn run(
         written,
         pending: pending.clone(),
     };
-    if ctx.format == ailura_core::OutputFormat::Json {
-        ailura_core::output::write_json_line(ctx.stdout, &out)
+    if ctx.format == cli_core::OutputFormat::Json {
+        cli_core::output::write_json_line(ctx.stdout, &out)
             .map_err(|e| Error::Remote(e.to_string()))?;
     } else {
         if out.dry_run {

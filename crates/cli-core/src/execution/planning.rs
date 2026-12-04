@@ -3,34 +3,14 @@
 //! The runtime owns the pipeline. Domain code prepares a read-only plan and
 //! applies it; it never owns dry-run/confirmation/force policy.
 
-use std::io;
-
 use clap::{Args, FromArgMatches};
 use serde::Serialize;
 
-use crate::command::{CommandContext, CommandError, CommandMetadata, CommandResult};
+use super::authorization::{Authorization, cancelled, confirmation_required};
+use super::outcome::PlannedOutcome;
+use crate::command::{CommandContext, CommandMetadata, PlannedCapabilities};
+use crate::error::{CommandError, CommandResult};
 use crate::output::{OutputFormat, RenderOutput};
-
-/// Capabilities declared by a planned command. The runtime exposes only the
-/// flags/capabilities that are supported.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct PlannedCapabilities {
-    pub dry_run: bool,
-    pub confirm: bool,
-    pub force: bool,
-}
-
-/// Authorization inputs resolved by the runtime.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Authorization {
-    pub dry_run: bool,
-    /// Explicit confirmation/authorization to proceed (e.g. -y/--yes).
-    pub yes: bool,
-    /// Force override for conflicts where the domain allows it.
-    pub force: bool,
-    /// Whether an interactive terminal is available for confirmation prompts.
-    pub interactive: bool,
-}
 
 /// A prepared plan. Planning is read-only with respect to the domain.
 pub trait Plan {
@@ -44,9 +24,6 @@ pub trait Plan {
     fn protection_error(&self) -> Option<CommandError> {
         None
     }
-
-    /// Render a dry-run/simulation view. Must not mutate domain state.
-    fn render_simulation(&self, stdout: &mut dyn io::Write) -> io::Result<()>;
 }
 
 /// A command with separate preparation and application phases.
@@ -54,6 +31,7 @@ pub trait PlannedCommand {
     type Input: Args + FromArgMatches;
     type Plan: Plan;
     type Output: Serialize + RenderOutput;
+    type Simulation: Serialize + RenderOutput;
     /// Opaque handoff chosen before apply and emitted after apply.
     type Handoff: Default;
 
@@ -77,6 +55,13 @@ pub trait PlannedCommand {
         ctx: &mut CommandContext<'_>,
     ) -> CommandResult<Self::Plan>;
 
+    /// Build a serializable simulation view. Must not mutate domain state.
+    fn simulate(
+        &self,
+        plan: &Self::Plan,
+        ctx: &mut CommandContext<'_>,
+    ) -> CommandResult<Self::Simulation>;
+
     /// Apply a previously prepared plan.
     fn apply(&self, plan: Self::Plan, ctx: &mut CommandContext<'_>) -> CommandResult<Self::Output>;
 
@@ -99,36 +84,6 @@ pub trait PlannedCommand {
         Ok(())
     }
 }
-
-/// The outcome of running a planned command through the runtime.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PlannedOutcome<T> {
-    /// Dry-run/simulation: prepare ran, apply did not.
-    Simulated,
-    /// Apply ran and handoff (if any) completed.
-    Applied(T),
-    /// Apply ran and completed, but handoff emission failed. The actual state
-    /// is applied; callers must report both the applied output/state and the
-    /// handoff failure.
-    AppliedWithHandoffError {
-        output: T,
-        handoff_error: CommandError,
-    },
-}
-
-/// Runtime errors specific to planned execution.
-pub fn confirmation_required() -> CommandError {
-    CommandError::new(
-        "confirmation_required",
-        "confirmation required: re-run with --yes in non-interactive mode",
-        1,
-    )
-}
-
-pub fn cancelled() -> CommandError {
-    CommandError::new("cancelled", "operation cancelled", 1)
-}
-
 /// Confirmation callback used by the planned runtime.
 pub type Confirmer<'a, P> = dyn FnMut(&P, &mut CommandContext<'_>) -> CommandResult<bool> + 'a;
 
@@ -142,13 +97,12 @@ pub fn run_planned<C: PlannedCommand>(
     ctx: &mut CommandContext<'_>,
     auth: Authorization,
     confirm: Option<&mut Confirmer<'_, C::Plan>>,
-) -> CommandResult<PlannedOutcome<C::Output>> {
+) -> CommandResult<PlannedOutcome<C::Output, C::Simulation>> {
     let plan = command.prepare(input, ctx)?;
 
     if auth.dry_run {
-        plan.render_simulation(ctx.stdout)
-            .map_err(CommandError::from)?;
-        return Ok(PlannedOutcome::Simulated);
+        let simulation = command.simulate(&plan, ctx)?;
+        return Ok(PlannedOutcome::Simulated(simulation));
     }
 
     if let Some(err) = plan.protection_error() {
@@ -203,15 +157,13 @@ mod tests {
             self.protection
                 .map(|m| CommandError::new("protected", m, 1))
         }
-        fn render_simulation(&self, stdout: &mut dyn io::Write) -> io::Result<()> {
-            writeln!(stdout, "SIM:{}", self.id)
-        }
     }
 
     #[derive(Default)]
     struct Log {
         prepare: usize,
         apply: usize,
+        simulate: usize,
         prepare_handoff: usize,
         emit_handoff: usize,
         applied_plan: Option<&'static str>,
@@ -235,6 +187,16 @@ mod tests {
         }
     }
 
+    #[derive(Clone, Debug, Serialize)]
+    struct SimOut {
+        plan: &'static str,
+    }
+    impl RenderOutput for SimOut {
+        fn render_human(&self, stdout: &mut dyn io::Write) -> io::Result<()> {
+            writeln!(stdout, "SIM:{}", self.plan)
+        }
+    }
+
     #[derive(clap::Args)]
     struct In {}
 
@@ -242,16 +204,15 @@ mod tests {
         type Input = In;
         type Plan = SpyPlan;
         type Output = Out;
+        type Simulation = SimOut;
         type Handoff = &'static str;
 
         fn metadata() -> CommandMetadata {
             CommandMetadata::new("spy", "spy")
         }
-
         fn authorization(_input: &Self::Input, _ctx: &CommandContext<'_>) -> Authorization {
             Authorization::default()
         }
-
         fn prepare(&self, _input: In, _ctx: &mut CommandContext<'_>) -> CommandResult<Self::Plan> {
             self.log.borrow_mut().prepare += 1;
             Ok(SpyPlan {
@@ -260,7 +221,14 @@ mod tests {
                 protection: self.protection,
             })
         }
-
+        fn simulate(
+            &self,
+            plan: &Self::Plan,
+            _ctx: &mut CommandContext<'_>,
+        ) -> CommandResult<Self::Simulation> {
+            self.log.borrow_mut().simulate += 1;
+            Ok(SimOut { plan: plan.id })
+        }
         fn apply(
             &self,
             plan: Self::Plan,
@@ -272,7 +240,6 @@ mod tests {
             log.handoff_seen_at_apply = Some(log.prepare_handoff);
             Ok(Out { ok: true })
         }
-
         fn prepare_handoff(
             &self,
             _plan: &Self::Plan,
@@ -281,7 +248,6 @@ mod tests {
             self.log.borrow_mut().prepare_handoff += 1;
             Ok("handoff-token")
         }
-
         fn emit_handoff(
             &self,
             _handoff: Self::Handoff,
@@ -304,7 +270,7 @@ mod tests {
         spy: &Spy,
         auth: Authorization,
         confirm: Option<&mut Confirmer<'_, SpyPlan>>,
-    ) -> (CommandResult<PlannedOutcome<Out>>, String) {
+    ) -> (CommandResult<PlannedOutcome<Out, SimOut>>, String) {
         let (mut out, mut err) = ctx();
         let mut context = CommandContext {
             stdout: &mut out,
@@ -339,13 +305,18 @@ mod tests {
             },
             None,
         );
-        assert!(matches!(res.unwrap(), PlannedOutcome::Simulated));
+        match res.unwrap() {
+            PlannedOutcome::Simulated(sim) => assert_eq!(sim.plan, "plan-1"),
+            _ => panic!("expected simulated"),
+        }
         let log = spy.log.borrow();
         assert_eq!(log.prepare, 1);
+        assert_eq!(log.simulate, 1);
         assert_eq!(log.apply, 0);
         assert_eq!(log.prepare_handoff, 0);
         assert_eq!(log.emit_handoff, 0);
-        assert_eq!(rendered, "SIM:plan-1\n");
+        // no stdout from pipeline itself
+        assert_eq!(rendered, "");
     }
 
     #[test]
@@ -383,7 +354,6 @@ mod tests {
             protection: None,
             handoff_error: None,
         };
-        // force is set but yes is not; confirmation is still required.
         let (res, _) = run(
             &spy,
             Authorization {
@@ -396,8 +366,7 @@ mod tests {
         );
         let err = res.unwrap_err();
         assert_eq!(err.code(), "confirmation_required");
-        let log = spy.log.borrow();
-        assert_eq!(log.apply, 0);
+        assert_eq!(spy.log.borrow().apply, 0);
     }
 
     #[test]
@@ -459,8 +428,7 @@ mod tests {
             None,
         );
         assert!(matches!(res.unwrap(), PlannedOutcome::Applied(_)));
-        let log = spy.log.borrow();
-        assert_eq!(log.applied_plan, Some("plan-1"));
+        assert_eq!(spy.log.borrow().applied_plan, Some("plan-1"));
     }
 
     #[test]
@@ -531,7 +499,6 @@ mod tests {
         assert_eq!(log.prepare_handoff, 1);
         assert_eq!(log.apply, 1);
         assert_eq!(log.emit_handoff, 1);
-        // handoff was chosen before apply
         assert_eq!(log.handoff_seen_at_apply, Some(1));
     }
 

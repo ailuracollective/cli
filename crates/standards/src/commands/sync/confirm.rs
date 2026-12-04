@@ -1,4 +1,4 @@
-use ailura_core::{InquirePrompter, Prompter};
+use cli_core::{InquirePrompter, Prompter};
 
 use crate::Error;
 use crate::cli::SyncRequest;
@@ -10,9 +10,9 @@ pub(super) fn confirm_deletion(count: usize, repo: &str) -> Result<bool, Error> 
         false,
     )
     .map_err(|err| match err {
-        ailura_core::PromptError::Cancelled => Error::Prompt("cancelled".to_string()),
-        ailura_core::PromptError::NoTerminal => Error::NoTerminal,
-        ailura_core::PromptError::Other(s) => Error::Prompt(s),
+        cli_core::PromptError::Cancelled => Error::Prompt("cancelled".to_string()),
+        cli_core::PromptError::NoTerminal => Error::NoTerminal,
+        cli_core::PromptError::Other(s) => Error::Prompt(s),
     })
 }
 

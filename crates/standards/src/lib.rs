@@ -151,8 +151,8 @@ impl Error {
         1
     }
 
-    pub fn to_command_error(&self) -> ailura_core::CommandError {
-        ailura_core::CommandError::new(self.code(), self.to_string(), self.exit_code())
+    pub fn to_command_error(&self) -> cli_core::CommandError {
+        cli_core::CommandError::new(self.code(), self.to_string(), self.exit_code())
     }
 }
 
@@ -161,7 +161,7 @@ pub fn run(group: Standards, stdout: &mut impl Write, stderr: &mut impl Write) -
     let mut ctx = RunContext {
         stdout,
         stderr,
-        format: ailura_core::OutputFormat::Human,
+        format: cli_core::OutputFormat::Human,
         verbose: false,
     };
     match execute(&group, &mut ctx) {
@@ -177,19 +177,19 @@ pub fn run(group: Standards, stdout: &mut impl Write, stderr: &mut impl Write) -
 pub struct RunContext<'a> {
     pub stdout: &'a mut dyn Write,
     pub stderr: &'a mut dyn Write,
-    pub format: ailura_core::OutputFormat,
+    pub format: cli_core::OutputFormat,
     pub verbose: bool,
 }
 
 impl<'a> RunContext<'a> {
     pub fn json(&self) -> bool {
-        self.format == ailura_core::OutputFormat::Json
+        self.format == cli_core::OutputFormat::Json
     }
     pub fn raw(&self) -> bool {
-        self.format == ailura_core::OutputFormat::Raw
+        self.format == cli_core::OutputFormat::Raw
     }
     pub fn human(&self) -> bool {
-        self.format == ailura_core::OutputFormat::Human
+        self.format == cli_core::OutputFormat::Human
     }
 }
 

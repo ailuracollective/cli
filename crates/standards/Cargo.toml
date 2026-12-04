@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-core = { workspace = true }
+cli-core = { workspace = true }
 clap = { workspace = true }
 flate2 = { workspace = true }
 reqwest = { workspace = true }

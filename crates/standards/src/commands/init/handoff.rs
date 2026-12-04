@@ -1,7 +1,7 @@
 use std::io::{IsTerminal, Write};
 use std::process::{Command, Stdio};
 
-use ailura_core::{InquirePrompter, Prompter};
+use cli_core::{InquirePrompter, Prompter};
 
 use crate::Error;
 use crate::version::snapshot::Snapshot;
@@ -66,7 +66,7 @@ pub(crate) fn emit_common(
     }
 
     // Prompt content is human-facing; in JSON mode keep stdout as a single JSON result.
-    if ctx.format == ailura_core::OutputFormat::Json {
+    if ctx.format == cli_core::OutputFormat::Json {
         let _ = writeln!(ctx.stderr, "handoff prompt available at {HANDOFF}");
     } else {
         let _ = write!(ctx.stdout, "\n{text}");
@@ -101,9 +101,9 @@ fn ask() -> Result<Delivery, Error> {
             0,
         )
         .map_err(|err| match err {
-            ailura_core::PromptError::Cancelled => Error::Prompt("cancelled".to_string()),
-            ailura_core::PromptError::NoTerminal => Error::NoTerminal,
-            ailura_core::PromptError::Other(s) => Error::Prompt(s),
+            cli_core::PromptError::Cancelled => Error::Prompt("cancelled".to_string()),
+            cli_core::PromptError::NoTerminal => Error::NoTerminal,
+            cli_core::PromptError::Other(s) => Error::Prompt(s),
         })?;
 
     Ok(match choice {
@@ -270,7 +270,7 @@ mod tests {
         let mut ctx = crate::RunContext {
             stdout: &mut stdout,
             stderr: &mut stderr,
-            format: ailura_core::OutputFormat::Human,
+            format: cli_core::OutputFormat::Human,
             verbose: false,
         };
 
@@ -291,7 +291,7 @@ mod tests {
         let mut ctx = crate::RunContext {
             stdout: &mut stdout,
             stderr: &mut stderr,
-            format: ailura_core::OutputFormat::Human,
+            format: cli_core::OutputFormat::Human,
             verbose: false,
         };
 
@@ -312,7 +312,7 @@ mod tests {
         let mut ctx = crate::RunContext {
             stdout: &mut stdout,
             stderr: &mut stderr,
-            format: ailura_core::OutputFormat::Human,
+            format: cli_core::OutputFormat::Human,
             verbose: false,
         };
         emit_common(&snapshot, &CommonRequest::from(&request), &mut ctx).expect("emit");

@@ -45,11 +45,11 @@ pub fn list(group: &Standards, ctx: &mut RunContext<'_>) -> Result<(), Error> {
     let (snapshot, _) = snapshot(group)?;
     let out = build_list(&snapshot)?;
     match ctx.format {
-        ailura_core::OutputFormat::Json => {
-            ailura_core::output::write_json_line(ctx.stdout, &out)
+        cli_core::OutputFormat::Json => {
+            cli_core::output::write_json_line(ctx.stdout, &out)
                 .map_err(|e| Error::Remote(e.to_string()))?;
         }
-        ailura_core::OutputFormat::Human | ailura_core::OutputFormat::Raw => {
+        cli_core::OutputFormat::Human | cli_core::OutputFormat::Raw => {
             // raw not supported by list; but caller validates. Human is default.
             render_list_human(&snapshot, &out, ctx.stdout)?;
         }
@@ -60,12 +60,12 @@ pub fn list(group: &Standards, ctx: &mut RunContext<'_>) -> Result<(), Error> {
 /// `standards show`: one artifact, or the entries of a directory.
 pub fn show(group: &Standards, path: &str, ctx: &mut RunContext<'_>) -> Result<(), Error> {
     let (snapshot, _) = snapshot(group)?;
-    if ctx.format == ailura_core::OutputFormat::Raw {
+    if ctx.format == cli_core::OutputFormat::Raw {
         return render_show_raw(&snapshot, path, ctx.stdout);
     }
-    if ctx.format == ailura_core::OutputFormat::Json {
+    if ctx.format == cli_core::OutputFormat::Json {
         let out = build_show(&snapshot, path)?;
-        ailura_core::output::write_json_line(ctx.stdout, &out)
+        cli_core::output::write_json_line(ctx.stdout, &out)
             .map_err(|e| Error::Remote(e.to_string()))?;
         return Ok(());
     }

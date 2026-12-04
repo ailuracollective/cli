@@ -1,11 +1,11 @@
 [package]
-name = "core"
+name = "cli-core"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 
 [lib]
-name = "ailura_core"
+name = "cli_core"
 
 [dependencies]
 clap = { workspace = true }

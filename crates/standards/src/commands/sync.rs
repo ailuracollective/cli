@@ -3,7 +3,7 @@
 use std::io::IsTerminal;
 use std::path::Path;
 
-use ailura_core::{InquirePrompter, Prompter};
+use cli_core::{InquirePrompter, Prompter};
 
 use crate::Error;
 use crate::RunContext;
@@ -34,13 +34,13 @@ pub fn run(
                 .to_string(),
         ));
     }
-    let mode = ailura_core::resolve_mode(
+    let mode = cli_core::resolve_mode(
         request.interactive,
         request.non_interactive,
         std::io::stdin().is_terminal(),
     )
     .map_err(|e| Error::Prompt(e.to_string()))?;
-    let interactive = matches!(mode, ailura_core::InteractionMode::Interactive);
+    let interactive = matches!(mode, cli_core::InteractionMode::Interactive);
 
     let current = current_target_repo();
     let named = request.repo.as_deref().map(parse_target_repo).transpose()?;
@@ -63,9 +63,9 @@ pub fn run(
             let idx = p
                 .select("Which repository should be synced?", &choice_refs, 0)
                 .map_err(|err| match err {
-                    ailura_core::PromptError::Cancelled => Error::Prompt("cancelled".to_string()),
-                    ailura_core::PromptError::NoTerminal => Error::NoTerminal,
-                    ailura_core::PromptError::Other(s) => Error::Prompt(s),
+                    cli_core::PromptError::Cancelled => Error::Prompt("cancelled".to_string()),
+                    cli_core::PromptError::NoTerminal => Error::NoTerminal,
+                    cli_core::PromptError::Other(s) => Error::Prompt(s),
                 })?;
             if idx == 0 {
                 TargetRepo::current(current)
@@ -107,7 +107,7 @@ pub fn run(
         });
     }
 
-    if ctx.format != ailura_core::OutputFormat::Json {
+    if ctx.format != cli_core::OutputFormat::Json {
         writeln!(
             ctx.stderr,
             "syncing {} label(s) from {} to {}",

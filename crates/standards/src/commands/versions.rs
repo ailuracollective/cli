@@ -88,8 +88,8 @@ pub fn local(store: &Store, repo: &str, ctx: &mut RunContext<'_>) -> Result<(), 
         versions: items,
     };
 
-    if ctx.format == ailura_core::OutputFormat::Json {
-        ailura_core::output::write_json_line(ctx.stdout, &out)
+    if ctx.format == cli_core::OutputFormat::Json {
+        cli_core::output::write_json_line(ctx.stdout, &out)
             .map_err(|e| Error::Remote(e.to_string()))?;
         return Ok(());
     }
@@ -137,8 +137,8 @@ pub fn remote(
         versions: items,
     };
 
-    if ctx.format == ailura_core::OutputFormat::Json {
-        ailura_core::output::write_json_line(ctx.stdout, &out)
+    if ctx.format == cli_core::OutputFormat::Json {
+        cli_core::output::write_json_line(ctx.stdout, &out)
             .map_err(|e| Error::Remote(e.to_string()))?;
         return Ok(());
     }
@@ -194,8 +194,8 @@ pub fn download(
         downloaded,
     };
 
-    if ctx.format == ailura_core::OutputFormat::Json {
-        ailura_core::output::write_json_line(ctx.stdout, &out)
+    if ctx.format == cli_core::OutputFormat::Json {
+        cli_core::output::write_json_line(ctx.stdout, &out)
             .map_err(|e| Error::Remote(e.to_string()))?;
         return Ok(());
     }
@@ -291,7 +291,7 @@ mod tests {
         RunContext {
             stdout: out,
             stderr: err,
-            format: ailura_core::OutputFormat::Human,
+            format: cli_core::OutputFormat::Human,
             verbose: false,
         }
     }

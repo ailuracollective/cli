@@ -14,7 +14,7 @@ pub(crate) fn fold_common(
         adoption.codeowners = CodeownersMode::Owners(request.codeowners.clone());
     }
 
-    use ailura_core::args::resolve_bool_precedence;
+    use cli_core::resolve_bool_precedence;
     let (v, _) = resolve_bool_precedence(
         request.policy,
         request.no_policy,

@@ -2,8 +2,8 @@ use std::io::{self, Write};
 
 use serde::Serialize;
 
-use crate::command::{Command, CommandContext, CommandMetadata, CommandResult};
-use crate::output::RenderOutput;
+use cli_core::command::{Command, CommandContext, CommandMetadata, CommandResult};
+use cli_core::output::RenderOutput;
 
 /// `ailura greet [--name <NAME>]`
 pub struct Greet;

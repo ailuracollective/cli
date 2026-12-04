@@ -1,6 +1,6 @@
 use std::io::{IsTerminal, Write};
 
-use ailura_core::{InquirePrompter, Prompter};
+use cli_core::{InquirePrompter, Prompter};
 
 use crate::Error;
 use crate::commands::init::owners;
@@ -138,10 +138,10 @@ pub(crate) fn confirm_overwrite(
     p.confirm("Overwrite them?", false).map_err(map_prompt)
 }
 
-fn map_prompt(err: ailura_core::PromptError) -> Error {
+fn map_prompt(err: cli_core::PromptError) -> Error {
     match err {
-        ailura_core::PromptError::Cancelled => Error::Prompt("cancelled".to_string()),
-        ailura_core::PromptError::NoTerminal => Error::NoTerminal,
-        ailura_core::PromptError::Other(s) => Error::Prompt(s),
+        cli_core::PromptError::Cancelled => Error::Prompt("cancelled".to_string()),
+        cli_core::PromptError::NoTerminal => Error::NoTerminal,
+        cli_core::PromptError::Other(s) => Error::Prompt(s),
     }
 }

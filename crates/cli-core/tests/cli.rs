@@ -1,6 +1,48 @@
+use std::io::{self, Write};
 use std::process::ExitCode;
 
-use ailura_core::run_with;
+use cli_core::command::{Command, CommandContext, CommandMetadata, CommandResult};
+use cli_core::output::RenderOutput;
+use cli_core::{Registry, run_with_registry};
+use serde::Serialize;
+
+struct Greet;
+#[derive(Debug, clap::Args)]
+struct GreetInput {
+    #[arg(short, long, default_value = "world")]
+    name: String,
+}
+#[derive(Debug, Clone, Serialize)]
+struct GreetOutput {
+    message: String,
+}
+impl RenderOutput for GreetOutput {
+    fn render_human(&self, stdout: &mut dyn Write) -> io::Result<()> {
+        writeln!(stdout, "{}", self.message)
+    }
+}
+impl Command for Greet {
+    type Input = GreetInput;
+    type Output = GreetOutput;
+    fn metadata() -> CommandMetadata {
+        CommandMetadata::new("greet", "Print a greeting.")
+    }
+    fn execute(
+        &self,
+        input: Self::Input,
+        _ctx: &mut CommandContext<'_>,
+    ) -> CommandResult<Self::Output> {
+        Ok(GreetOutput {
+            message: format!("Hello, {}!", input.name),
+        })
+    }
+}
+
+fn registry() -> Registry {
+    let mut r = Registry::new("ailura", "0.1.0", "Ailura command line interface.");
+    r.register(Greet).unwrap();
+    r
+}
 
 struct Output {
     code: ExitCode,
@@ -11,7 +53,8 @@ struct Output {
 fn run(args: &[&str]) -> Output {
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
-    let code = run_with(args.iter().copied(), &mut stdout, &mut stderr);
+    let reg = registry();
+    let code = run_with_registry(&reg, args.iter().copied(), &mut stdout, &mut stderr);
     Output {
         code,
         stdout: String::from_utf8(stdout).expect("stdout is utf-8"),

@@ -8,10 +8,9 @@ edition = "2024"
 rust-version = "1.85"
 
 [workspace.dependencies]
-# Package `core` deliberately ships its library as `ailura_core`: a lib target
-# named `core` would shadow the language's own `core` crate in every consumer
-# and break derive macros that expand to `::core::...` paths.
-core = { path = "crates/core" }
+# Package `cli-core` is the generic command framework. The lib name avoids
+# shadowing Rust's built-in `core` crate.
+cli-core = { path = "crates/cli-core" }
 standards = { path = "crates/standards" }
 
 # Command line parsing.

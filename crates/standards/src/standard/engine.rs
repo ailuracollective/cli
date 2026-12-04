@@ -137,17 +137,17 @@ pub fn run(
     adoption.repo = repo.clone();
 
     // Fold flags/prompts.
-    let mode = ailura_core::resolve_mode(
+    let mode = cli_core::resolve_mode(
         request.interactive,
         request.non_interactive,
         std::io::IsTerminal::is_terminal(&std::io::stdin()),
     )
     .map_err(|e| Error::Prompt(e.to_string()))?;
     match mode {
-        ailura_core::InteractionMode::NonInteractive => {
+        cli_core::InteractionMode::NonInteractive => {
             crate::commands::init::flags::fold_common(&mut adoption, request)?;
         }
-        ailura_core::InteractionMode::Interactive => {
+        cli_core::InteractionMode::Interactive => {
             crate::commands::init::prompt::ask_common(&mut adoption, request, group.rev.is_none())?;
             crate::commands::init::flags::fold_common(&mut adoption, request)?;
         }

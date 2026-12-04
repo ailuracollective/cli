@@ -117,23 +117,20 @@ pub enum VersionsIntent {
 }
 
 impl Command {
-    pub fn supported_formats(&self) -> &'static [ailura_core::OutputFormat] {
+    pub fn supported_formats(&self) -> &'static [cli_core::OutputFormat] {
         match self {
             Command::Show { .. } => &[
-                ailura_core::OutputFormat::Human,
-                ailura_core::OutputFormat::Json,
-                ailura_core::OutputFormat::Raw,
+                cli_core::OutputFormat::Human,
+                cli_core::OutputFormat::Json,
+                cli_core::OutputFormat::Raw,
             ],
-            _ => &[
-                ailura_core::OutputFormat::Human,
-                ailura_core::OutputFormat::Json,
-            ],
+            _ => &[cli_core::OutputFormat::Human, cli_core::OutputFormat::Json],
         }
     }
 }
 
 impl Standards {
-    pub fn supported_formats(&self) -> &'static [ailura_core::OutputFormat] {
+    pub fn supported_formats(&self) -> &'static [cli_core::OutputFormat] {
         self.command.supported_formats()
     }
 }

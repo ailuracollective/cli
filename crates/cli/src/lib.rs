@@ -1,8 +1,10 @@
+mod greet;
+
 use std::ffi::OsString;
 use std::io::Write;
 use std::process::ExitCode;
 
-use ailura_core::{RegistrationError, Registry};
+use cli_core::{RegistrationError, Registry};
 
 /// Entry point shared by every binary.
 pub fn run() -> ExitCode {
@@ -18,7 +20,7 @@ where
     T: Into<OsString> + Clone,
 {
     match registry() {
-        Ok(registry) => ailura_core::run_with_registry(&registry, args, stdout, stderr),
+        Ok(registry) => cli_core::run_with_registry(&registry, args, stdout, stderr),
         Err(err) => {
             let _ = writeln!(stderr, "error: {err}");
             ExitCode::FAILURE
@@ -33,7 +35,7 @@ pub fn registry() -> Result<Registry, RegistrationError> {
         env!("CARGO_PKG_VERSION"),
         "Ailura command line interface.",
     );
-    registry.register(ailura_core::commands::greet::Greet)?;
+    registry.register(greet::Greet)?;
 
     #[cfg(feature = "standards")]
     register_standards(&mut registry)?;
@@ -43,8 +45,8 @@ pub fn registry() -> Result<Registry, RegistrationError> {
 
 #[cfg(feature = "standards")]
 fn register_standards(registry: &mut Registry) -> Result<(), RegistrationError> {
-    use ailura_core::{CommandContext, CommandError, CommandMetadata, OutputFormat};
     use clap::{ArgMatches, Args, FromArgMatches};
+    use cli_core::{CommandContext, CommandError, CommandMetadata, OutputFormat};
 
     let metadata = CommandMetadata::new(
         "standards",

@@ -1,4 +1,4 @@
-use ailura_core::Field;
+use cli_core::Field;
 
 /// Canonical field schemas for `standards sync`.
 pub fn fields() -> Vec<Field> {
@@ -149,7 +149,7 @@ pub fn from_arg_matches(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ailura_core::validate_alias;
+    use cli_core::validate_alias;
 
     #[test]
     fn schema_has_no_reserved_alias_collisions() {

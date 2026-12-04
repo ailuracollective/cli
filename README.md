@@ -5,7 +5,7 @@ Workspace for the `ailura` CLI (`ailura` / `alu` binaries).
 ## Crates
 
 - `crates/cli` — binary entry points (`ailura`, `alu`).
-- `crates/core` — shared CLI core (`ailura_core`).
+- `crates/core` — shared CLI core (`cli_core`).
 - `crates/standards` — the `standards` command group.
 
 ## Build

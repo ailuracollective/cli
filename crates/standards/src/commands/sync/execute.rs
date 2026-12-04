@@ -51,7 +51,7 @@ pub(super) struct SyncExecution<'a> {
     pub(super) selected: &'a [Label],
     pub(super) request: &'a SyncRequest,
     pub(super) interactive: bool,
-    pub(super) format: ailura_core::OutputFormat,
+    pub(super) format: cli_core::OutputFormat,
 }
 
 pub(super) fn execute_remote_sync(
@@ -76,7 +76,7 @@ pub(super) fn execute_remote_sync(
     let remote = match remote_operations.list(repo) {
         Ok(remote) => remote,
         Err(err) => {
-            if format == ailura_core::OutputFormat::Json {
+            if format == cli_core::OutputFormat::Json {
                 // error will be rendered by runtime
             } else {
                 writeln!(ctx.stderr, "summary: 0 synced, 0 deleted, 1 failed")?;
@@ -126,7 +126,7 @@ pub(super) fn execute_remote_sync(
         } else {
             0
         };
-        if format == ailura_core::OutputFormat::Json {
+        if format == cli_core::OutputFormat::Json {
             let out = serde_json::json!({
                 "command": "sync",
                 "repository": repo,
@@ -137,7 +137,7 @@ pub(super) fn execute_remote_sync(
                 "delete": delete_count,
                 "failed": 0,
             });
-            ailura_core::output::write_json_line(ctx.stdout, &out)
+            cli_core::output::write_json_line(ctx.stdout, &out)
                 .map_err(|e| Error::Remote(e.to_string()))?;
         } else {
             writeln!(
@@ -161,9 +161,9 @@ pub(super) fn execute_remote_sync(
     if confirmation_policy(request, interactive, deletions.planned.len())?
         && !confirm(deletions.planned.len(), repo)?
     {
-        if format == ailura_core::OutputFormat::Json {
+        if format == cli_core::OutputFormat::Json {
             let out = serde_json::json!({"command":"sync","repository":repo,"cancelled":true,"synced":0,"deleted":0,"failed":0});
-            ailura_core::output::write_json_line(ctx.stdout, &out)
+            cli_core::output::write_json_line(ctx.stdout, &out)
                 .map_err(|e| Error::Remote(e.to_string()))?;
         } else {
             writeln!(
@@ -217,7 +217,7 @@ pub(super) fn execute_remote_sync(
     let created = count_actions(&synced, labels::SyncAction::Created);
     let updated = count_actions(&synced, labels::SyncAction::Updated);
     let failed = synced.failed.len() + deleted.failed.len();
-    if format == ailura_core::OutputFormat::Json {
+    if format == cli_core::OutputFormat::Json {
         let out = serde_json::json!({
             "command":"sync",
             "repository":repo,
@@ -228,7 +228,7 @@ pub(super) fn execute_remote_sync(
             "deleted": deleted.deleted.len(),
             "failed": failed,
         });
-        ailura_core::output::write_json_line(ctx.stdout, &out)
+        cli_core::output::write_json_line(ctx.stdout, &out)
             .map_err(|e| Error::Remote(e.to_string()))?;
     } else {
         writeln!(
@@ -337,7 +337,7 @@ mod tests {
         let mut ctx = crate::RunContext {
             stdout: &mut stdout,
             stderr: &mut stderr,
-            format: ailura_core::OutputFormat::Human,
+            format: cli_core::OutputFormat::Human,
             verbose: false,
         };
         let mut confirmations = 0;
@@ -351,7 +351,7 @@ mod tests {
                 selected: &selected,
                 request,
                 interactive,
-                format: ailura_core::OutputFormat::Human,
+                format: cli_core::OutputFormat::Human,
             },
             &mut ctx,
             &mut |_, _| {

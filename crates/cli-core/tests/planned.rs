@@ -1,11 +1,11 @@
 use std::io;
 use std::process::ExitCode;
 
-use ailura_core::{
+use clap::Args;
+use cli_core::{
     Authorization, CommandContext, CommandMetadata, CommandResult, Plan, PlannedCapabilities,
     PlannedCommand, Registry, RenderOutput, run_with_registry,
 };
-use clap::Args;
 use serde::Serialize;
 
 #[derive(Clone, Debug)]
@@ -16,10 +16,6 @@ struct SpyPlan {
 impl Plan for SpyPlan {
     fn requires_confirmation(&self) -> bool {
         self.needs_confirm
-    }
-
-    fn render_simulation(&self, stdout: &mut dyn io::Write) -> io::Result<()> {
-        writeln!(stdout, "simulated")
     }
 }
 
@@ -42,10 +38,22 @@ impl RenderOutput for O {
     }
 }
 
+#[derive(Serialize)]
+struct Sim {
+    simulated: bool,
+}
+
+impl RenderOutput for Sim {
+    fn render_human(&self, out: &mut dyn io::Write) -> io::Result<()> {
+        writeln!(out, "simulated")
+    }
+}
+
 impl PlannedCommand for Obs {
     type Input = A;
     type Plan = SpyPlan;
     type Output = O;
+    type Simulation = Sim;
     type Handoff = ();
 
     fn metadata() -> CommandMetadata {
@@ -77,6 +85,14 @@ impl PlannedCommand for Obs {
         Ok(SpyPlan {
             needs_confirm: true,
         })
+    }
+
+    fn simulate(
+        &self,
+        _plan: &Self::Plan,
+        _ctx: &mut CommandContext<'_>,
+    ) -> CommandResult<Self::Simulation> {
+        Ok(Sim { simulated: true })
     }
 
     fn apply(
