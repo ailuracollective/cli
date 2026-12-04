@@ -25,14 +25,20 @@ pub enum Mode {
 pub struct CommonRequest {
     pub path: PathBuf,
     pub non_interactive: bool,
+    pub interactive: bool,
     pub codeowners: Vec<String>,
     pub no_codeowners: bool,
+    pub policy: bool,
     pub no_policy: bool,
     pub status_comment: bool,
+    pub no_status_comment: bool,
     pub comment_author: Option<String>,
     pub comment_token: Option<String>,
     pub release: bool,
+    pub no_release: bool,
     pub deploy: bool,
+    pub no_deploy: bool,
+    pub conventions: bool,
     pub no_conventions: bool,
     pub dry_run: bool,
     pub force: bool,
@@ -45,14 +51,20 @@ impl From<&InitRequest> for CommonRequest {
         Self {
             path: r.path.clone(),
             non_interactive: r.non_interactive,
+            interactive: r.interactive,
             codeowners: r.codeowners.clone(),
             no_codeowners: r.no_codeowners,
+            policy: r.policy,
             no_policy: r.no_policy,
             status_comment: r.status_comment,
+            no_status_comment: r.no_status_comment,
             comment_author: r.comment_author.clone(),
             comment_token: r.comment_token.clone(),
             release: r.release,
+            no_release: r.no_release,
             deploy: r.deploy,
+            no_deploy: r.no_deploy,
+            conventions: r.conventions,
             no_conventions: r.no_conventions,
             dry_run: r.dry_run,
             force: r.force,
@@ -67,14 +79,20 @@ impl From<&UpdateRequest> for CommonRequest {
         Self {
             path: r.path.clone(),
             non_interactive: r.non_interactive,
+            interactive: r.interactive,
             codeowners: r.codeowners.clone(),
             no_codeowners: r.no_codeowners,
+            policy: r.policy,
             no_policy: r.no_policy,
             status_comment: r.status_comment,
+            no_status_comment: r.no_status_comment,
             comment_author: r.comment_author.clone(),
             comment_token: r.comment_token.clone(),
             release: r.release,
+            no_release: r.no_release,
             deploy: r.deploy,
+            no_deploy: r.no_deploy,
+            conventions: r.conventions,
             no_conventions: r.no_conventions,
             dry_run: r.dry_run,
             force: r.force,
@@ -118,12 +136,21 @@ pub fn run(
     adoption.version = resolved.reference.clone();
     adoption.repo = repo.clone();
 
-    // Fold flags/prompts (reuse existing init behavior for now).
-    if request.non_interactive {
-        crate::commands::init::flags::fold_common(&mut adoption, request)?;
-    } else {
-        crate::commands::init::prompt::ask_common(&mut adoption, request, group.rev.is_none())?;
-        crate::commands::init::flags::fold_common(&mut adoption, request)?;
+    // Fold flags/prompts.
+    let mode = ailura_core::resolve_mode(
+        request.interactive,
+        request.non_interactive,
+        std::io::IsTerminal::is_terminal(&std::io::stdin()),
+    )
+    .map_err(|e| Error::Prompt(e.to_string()))?;
+    match mode {
+        ailura_core::InteractionMode::NonInteractive => {
+            crate::commands::init::flags::fold_common(&mut adoption, request)?;
+        }
+        ailura_core::InteractionMode::Interactive => {
+            crate::commands::init::prompt::ask_common(&mut adoption, request, group.rev.is_none())?;
+            crate::commands::init::flags::fold_common(&mut adoption, request)?;
+        }
     }
 
     // Resolve again if version changed by prompt (branch case handled above).

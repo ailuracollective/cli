@@ -137,8 +137,12 @@ pub struct InitRequest {
     pub path: std::path::PathBuf,
 
     /// Ask nothing; take every decision from flags.
-    #[arg(long)]
+    #[arg(long, alias = "ni", conflicts_with = "interactive")]
     pub non_interactive: bool,
+
+    /// Force interactive prompts when a terminal is attached.
+    #[arg(long, short = 'i', conflicts_with = "non_interactive")]
+    pub interactive: bool,
 
     /// CODEOWNERS owners, comma separated. Omit to keep the existing file.
     #[arg(long, value_name = "OWNERS", value_delimiter = ',')]
@@ -149,12 +153,20 @@ pub struct InitRequest {
     pub no_codeowners: bool,
 
     /// Do not install the policy gate.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "policy")]
     pub no_policy: bool,
 
+    /// Install the policy gate.
+    #[arg(long, conflicts_with = "no_policy")]
+    pub policy: bool,
+
     /// Enable the pull-request status comment, which needs a token secret.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "no_status_comment")]
     pub status_comment: bool,
+
+    /// Disable the pull-request status comment.
+    #[arg(long, conflicts_with = "status_comment")]
+    pub no_status_comment: bool,
 
     /// Login that posts the status comment.
     #[arg(long, value_name = "LOGIN")]
@@ -165,16 +177,28 @@ pub struct InitRequest {
     pub comment_token: Option<String>,
 
     /// Record that the repository uses Release Please.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "no_release")]
     pub release: bool,
 
+    /// Record that the repository does not use Release Please.
+    #[arg(long, conflicts_with = "release")]
+    pub no_release: bool,
+
     /// Record that the repository deploys.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "no_deploy")]
     pub deploy: bool,
 
+    /// Record that the repository does not deploy.
+    #[arg(long, conflicts_with = "deploy")]
+    pub no_deploy: bool,
+
     /// Do not copy the organization conventions.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "conventions")]
     pub no_conventions: bool,
+
+    /// Copy the organization conventions.
+    #[arg(long, conflicts_with = "no_conventions")]
+    pub conventions: bool,
 
     /// Show what would be written without touching anything.
     #[arg(long)]
@@ -205,8 +229,12 @@ pub struct UpdateRequest {
     pub path: std::path::PathBuf,
 
     /// Ask nothing; take every decision from flags.
-    #[arg(long)]
+    #[arg(long, alias = "ni", conflicts_with = "interactive")]
     pub non_interactive: bool,
+
+    /// Force interactive prompts when a terminal is attached.
+    #[arg(long, short = 'i', conflicts_with = "non_interactive")]
+    pub interactive: bool,
 
     /// CODEOWNERS owners, comma separated. Omit to keep the existing file.
     #[arg(long, value_name = "OWNERS", value_delimiter = ',')]
@@ -217,12 +245,20 @@ pub struct UpdateRequest {
     pub no_codeowners: bool,
 
     /// Do not install the policy gate.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "policy")]
     pub no_policy: bool,
 
+    /// Install the policy gate.
+    #[arg(long, conflicts_with = "no_policy")]
+    pub policy: bool,
+
     /// Enable the pull-request status comment, which needs a token secret.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "no_status_comment")]
     pub status_comment: bool,
+
+    /// Disable the pull-request status comment.
+    #[arg(long, conflicts_with = "status_comment")]
+    pub no_status_comment: bool,
 
     /// Login that posts the status comment.
     #[arg(long, value_name = "LOGIN")]
@@ -233,16 +269,28 @@ pub struct UpdateRequest {
     pub comment_token: Option<String>,
 
     /// Record that the repository uses Release Please.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "no_release")]
     pub release: bool,
 
+    /// Record that the repository does not use Release Please.
+    #[arg(long, conflicts_with = "release")]
+    pub no_release: bool,
+
     /// Record that the repository deploys.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "no_deploy")]
     pub deploy: bool,
 
+    /// Record that the repository does not deploy.
+    #[arg(long, conflicts_with = "deploy")]
+    pub no_deploy: bool,
+
     /// Do not copy the organization conventions.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "conventions")]
     pub no_conventions: bool,
+
+    /// Copy the organization conventions.
+    #[arg(long, conflicts_with = "no_conventions")]
+    pub conventions: bool,
 
     /// Show what would be written without touching anything.
     #[arg(long)]
@@ -337,8 +385,12 @@ pub struct SyncRequest {
     pub keep: Vec<String>,
 
     /// Never prompt; planned deletions require `--yes` and mismatches `--target`.
-    #[arg(long)]
+    #[arg(long, alias = "ni", conflicts_with = "interactive")]
     pub non_interactive: bool,
+
+    /// Force interactive prompts when a terminal is attached.
+    #[arg(long, short = 'i', conflicts_with = "non_interactive")]
+    pub interactive: bool,
 
     /// Resolve a mismatch between OWNER/NAME and the current repository's origin.
     ///
@@ -518,5 +570,49 @@ mod tests {
             standards(None, false, None).source_with(None),
             Source::LatestRelease
         );
+    }
+
+    #[test]
+    fn interactive_and_non_interactive_conflict() {
+        use clap::Parser;
+        #[derive(clap::Parser)]
+        struct TestCli {
+            #[command(subcommand)]
+            command: super::Command,
+        }
+        assert!(TestCli::try_parse_from(["test", "init", "-i", "--non-interactive"]).is_err());
+        assert!(TestCli::try_parse_from(["test", "init", "--interactive", "--ni"]).is_err());
+    }
+
+    #[test]
+    fn positive_and_negative_boolean_conflict() {
+        use clap::Parser;
+        #[derive(clap::Parser)]
+        struct TestCli {
+            #[command(subcommand)]
+            command: super::Command,
+        }
+        assert!(TestCli::try_parse_from(["test", "init", "--deploy", "--no-deploy"]).is_err());
+        assert!(TestCli::try_parse_from(["test", "init", "--policy", "--no-policy"]).is_err());
+    }
+
+    #[test]
+    fn ni_alias_and_i_short_work() {
+        use clap::Parser;
+        #[derive(clap::Parser)]
+        struct TestCli {
+            #[command(subcommand)]
+            command: super::Command,
+        }
+        let p = TestCli::try_parse_from(["test", "sync", "--ni"]).expect("ni alias");
+        let super::Command::Sync(r) = p.command else {
+            panic!("sync")
+        };
+        assert!(r.non_interactive);
+        let p = TestCli::try_parse_from(["test", "init", "-i"]).expect("i short");
+        let super::Command::Init(r) = p.command else {
+            panic!("init")
+        };
+        assert!(r.interactive);
     }
 }

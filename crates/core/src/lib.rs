@@ -13,7 +13,7 @@ pub use command::{
     Command, CommandContext, CommandError, CommandMetadata, CommandResult, Group,
     RegistrationError, Registry,
 };
-pub use prompt::{InteractionMode, PromptError, Prompter, is_tty, resolve_mode};
+pub use prompt::{InquirePrompter, InteractionMode, PromptError, Prompter, is_tty, resolve_mode};
 
 /// Entry point shared by every binary in `crates/cli`.
 pub fn run() -> ExitCode {

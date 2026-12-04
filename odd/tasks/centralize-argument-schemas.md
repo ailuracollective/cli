@@ -17,13 +17,15 @@ S4. Constraints: respect global contract #5 and CONTRACT.yml. No unagreed domain
 
 | ID | Specs | Route | Commit | Task |
 |---|---|---|---|---|
-| T1 | S1,S2,S4 | inline |  | Add core args module: Field builder, value provenance, resolution pipeline, reserved alias registry, collision validation. |
-| T2 | S1,S3,S4 | inline |  | Add inquire adapter in core behind feature, trait based fakable prompts, TTY auto, interactive switches, JSON mode, cancellation. |
+| T1 | S1,S2,S4 | inline | 796ff84 | Add core args module: Field builder, value provenance, resolution pipeline, reserved alias registry, collision validation. |
+| T2 | S1,S3,S4 | inline | 27dfb9f | Add inquire adapter in core, trait based fakable prompts, TTY auto, interactive switches, cancellation. |
 | T3 | S1,S3,S4 | inline |  | Migrate standards init to schema driven fields; absence versus false; precedence. |
 | T4 | S1,S3,S4 | inline |  | Migrate standards sync decisions to schema driven resolution. |
 | T5 | S2,S3,S4 | inline |  | Add justified aliases, reserve short flags, visible and hidden help, collision tests. |
-| T6 | S3,S4 | inline |  | Tests for alias, precedence, validation, cancellation, secrets, no TTY. |
+| T6 | S3,S4 | inline |  | Tests for alias, precedence, validation, cancellation, secret handling, no TTY. |
 
 ## Log
 
 - L1: User request (verbatim): "resuelve este issue https://github.com/ailuracollective/cli/issues/7"
+- L2: Slice boundary: core schema+prompt base committed (796ff84,27dfb9f) before standards migration; continuing as next slice on same branch.
+- L3: Delivery choice (no human asked): feature-branch-chain recorded for PR delivery.

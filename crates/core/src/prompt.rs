@@ -68,6 +68,49 @@ pub fn resolve_mode(
     }
 }
 
+/// Default prompter backed by `inquire`.
+pub struct InquirePrompter;
+
+impl Prompter for InquirePrompter {
+    fn text(&self, question: &str, default: Option<&str>) -> Result<String, PromptError> {
+        let mut q = inquire::Text::new(question);
+        if let Some(d) = default {
+            q = q.with_default(d);
+        }
+        q.prompt().map_err(map_inquire)
+    }
+
+    fn confirm(&self, question: &str, default: bool) -> Result<bool, PromptError> {
+        inquire::Confirm::new(question)
+            .with_default(default)
+            .prompt()
+            .map_err(map_inquire)
+    }
+
+    fn select(
+        &self,
+        question: &str,
+        choices: &[&str],
+        cursor: usize,
+    ) -> Result<usize, PromptError> {
+        let options: Vec<String> = choices.iter().map(|s| s.to_string()).collect();
+        let q = inquire::Select::new(question, options).with_starting_cursor(cursor);
+        let ans = q.prompt().map_err(map_inquire)?;
+        choices
+            .iter()
+            .position(|c| *c == ans)
+            .ok_or_else(|| PromptError::Other("selection not found".to_string()))
+    }
+}
+
+fn map_inquire(err: inquire::error::InquireError) -> PromptError {
+    match err {
+        inquire::error::InquireError::OperationCanceled
+        | inquire::error::InquireError::OperationInterrupted => PromptError::Cancelled,
+        other => PromptError::Other(other.to_string()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,5 +131,42 @@ mod tests {
             resolve_mode(false, false, false).unwrap(),
             InteractionMode::NonInteractive
         );
+    }
+
+    #[test]
+    fn no_tty_non_interactive_never_blocks() {
+        assert_eq!(
+            resolve_mode(false, false, false).unwrap(),
+            InteractionMode::NonInteractive
+        );
+    }
+
+    #[test]
+    fn interactive_flag_forces_prompt_mode() {
+        assert_eq!(
+            resolve_mode(true, false, false).unwrap(),
+            InteractionMode::Interactive
+        );
+    }
+
+    struct CancelPrompter;
+    impl Prompter for CancelPrompter {
+        fn text(&self, _: &str, _: Option<&str>) -> Result<String, PromptError> {
+            Err(PromptError::Cancelled)
+        }
+        fn confirm(&self, _: &str, _: bool) -> Result<bool, PromptError> {
+            Err(PromptError::Cancelled)
+        }
+        fn select(&self, _: &str, _: &[&str], _: usize) -> Result<usize, PromptError> {
+            Err(PromptError::Cancelled)
+        }
+    }
+
+    #[test]
+    fn cancellation_is_reported() {
+        let p = CancelPrompter;
+        let err = p.confirm("x", true).unwrap_err();
+        assert_eq!(err, PromptError::Cancelled);
+        assert_eq!(err.to_string(), "prompt cancelled");
     }
 }

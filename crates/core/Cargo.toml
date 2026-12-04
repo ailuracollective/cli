@@ -9,3 +9,4 @@ name = "ailura_core"
 
 [dependencies]
 clap = { workspace = true }
+inquire = { workspace = true }

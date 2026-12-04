@@ -228,6 +228,7 @@ mod tests {
             force: false,
             keep: Vec::new(),
             non_interactive: false,
+            interactive: false,
             target: None,
             verbose: false,
         }

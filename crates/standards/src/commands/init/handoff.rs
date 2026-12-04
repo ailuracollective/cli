@@ -1,7 +1,7 @@
 use std::io::{IsTerminal, Write};
 use std::process::{Command, Stdio};
 
-use inquire::Select;
+use ailura_core::{InquirePrompter, Prompter};
 
 use crate::Error;
 use crate::version::snapshot::Snapshot;
@@ -85,16 +85,22 @@ fn ask() -> Result<Delivery, Error> {
         return Ok(Delivery::Console);
     }
 
-    let choice = Select::new(
-        "The handoff prompt lists the work a literal copy cannot do:",
-        vec![SHOW, COPY, NOTHING],
-    )
-    .prompt()
-    .map_err(|err| Error::Prompt(err.to_string()))?;
+    let p = InquirePrompter;
+    let choice = p
+        .select(
+            "The handoff prompt lists the work a literal copy cannot do:",
+            &[SHOW, COPY, NOTHING],
+            0,
+        )
+        .map_err(|err| match err {
+            ailura_core::PromptError::Cancelled => Error::Prompt("cancelled".to_string()),
+            ailura_core::PromptError::NoTerminal => Error::NoTerminal,
+            ailura_core::PromptError::Other(s) => Error::Prompt(s),
+        })?;
 
     Ok(match choice {
-        COPY => Delivery::Clipboard,
-        NOTHING => Delivery::Nothing,
+        1 => Delivery::Clipboard,
+        2 => Delivery::Nothing,
         _ => Delivery::Console,
     })
 }
@@ -184,14 +190,20 @@ mod tests {
         InitRequest {
             path: std::path::PathBuf::from("."),
             non_interactive: true,
+            interactive: false,
             codeowners: Vec::new(),
             no_codeowners: false,
+            policy: false,
             no_policy: false,
             status_comment: false,
+            no_status_comment: false,
             comment_author: None,
             comment_token: None,
             release: false,
+            no_release: false,
             deploy: false,
+            no_deploy: false,
+            conventions: false,
             no_conventions: false,
             dry_run: false,
             force: false,

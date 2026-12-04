@@ -1,6 +1,6 @@
 use std::io::{IsTerminal, Write};
 
-use inquire::{Confirm, Select, Text};
+use ailura_core::{InquirePrompter, Prompter};
 
 use crate::Error;
 use crate::commands::init::owners;
@@ -16,14 +16,17 @@ pub(crate) fn ask_common(
     request: &crate::standard::engine::CommonRequest,
     ask_version: bool,
 ) -> Result<(), Error> {
+    // interactive mode already resolved by caller; this function is only called in interactive mode.
     if !std::io::stdin().is_terminal() {
         return Err(Error::NoTerminal);
     }
 
+    let p = InquirePrompter;
+
     if ask_version {
-        adoption.version = ask_text(
-            Text::new("Version of the standard to adopt:").with_default(&adoption.version),
-        )?;
+        adoption.version = p
+            .text("Version of the standard to adopt:", Some(&adoption.version))
+            .map_err(map_prompt)?;
     }
 
     if !request.no_codeowners && request.codeowners.is_empty() {
@@ -33,71 +36,84 @@ pub(crate) fn ask_common(
             CodeownersMode::Keep => (0, String::new()),
         };
 
-        let choice = ask_select(
-            Select::new(
+        let choice = p
+            .select(
                 "CODEOWNERS:",
-                vec![
+                &[
                     "keep the existing file",
                     "generate it for the adopted artifacts",
                     "do not write it",
                 ],
+                cursor,
             )
-            .with_starting_cursor(cursor),
-        )?;
+            .map_err(map_prompt)?;
 
         adoption.codeowners = match choice {
-            "generate it for the adopted artifacts" => {
-                let question = Text::new("Owners (comma separated):");
-                let raw = if existing.is_empty() {
-                    ask_text(question)?
-                } else {
-                    ask_text(question.with_default(&existing))?
-                };
+            1 => {
+                let raw = p
+                    .text(
+                        "Owners (comma separated):",
+                        if existing.is_empty() {
+                            None
+                        } else {
+                            Some(&existing)
+                        },
+                    )
+                    .map_err(map_prompt)?;
                 let parsed = owners::split(&raw);
                 owners::validate(&parsed)?;
                 CodeownersMode::Owners(parsed)
             }
-            "do not write it" => CodeownersMode::Skip,
+            2 => CodeownersMode::Skip,
             _ => CodeownersMode::Keep,
         };
     }
 
-    if !request.no_policy {
-        adoption.policy = ask_confirm(
-            Confirm::new("Install the policy gate (.github/workflows/policy.yml)?")
-                .with_default(adoption.policy),
-        )?;
+    if !request.policy && !request.no_policy {
+        adoption.policy = p
+            .confirm(
+                "Install the policy gate (.github/workflows/policy.yml)?",
+                adoption.policy,
+            )
+            .map_err(map_prompt)?;
     }
 
-    if !request.status_comment {
-        adoption.status_comment = ask_confirm(
-            Confirm::new("Enable the pull-request status comment? It needs a token secret.")
-                .with_default(adoption.status_comment),
-        )?;
+    if !request.status_comment && !request.no_status_comment {
+        adoption.status_comment = p
+            .confirm(
+                "Enable the pull-request status comment? It needs a token secret.",
+                adoption.status_comment,
+            )
+            .map_err(map_prompt)?;
     }
 
-    if !request.release {
-        adoption.release = if ask_confirm(
-            Confirm::new("Use Release Please for versioning and changelogs?")
-                .with_default(adoption.uses_release_please()),
-        )? {
+    if !request.release && !request.no_release {
+        adoption.release = if p
+            .confirm(
+                "Use Release Please for versioning and changelogs?",
+                adoption.uses_release_please(),
+            )
+            .map_err(map_prompt)?
+        {
             "release-please".to_string()
         } else {
             "none".to_string()
         };
     }
 
-    if !request.deploy {
-        adoption.deploy = ask_confirm(
-            Confirm::new("Record that this repository deploys?").with_default(adoption.deploy),
-        )?;
+    if !request.deploy && !request.no_deploy {
+        adoption.deploy = p
+            .confirm("Record that this repository deploys?", adoption.deploy)
+            .map_err(map_prompt)?;
     }
 
-    if !request.no_conventions {
-        adoption.conventions = ask_confirm(
-            Confirm::new("Copy the organization conventions when missing?")
-                .with_default(adoption.conventions),
-        )?;
+    if !request.conventions && !request.no_conventions {
+        adoption.conventions = p
+            .confirm(
+                "Copy the organization conventions when missing?",
+                adoption.conventions,
+            )
+            .map_err(map_prompt)?;
     }
 
     Ok(())
@@ -115,23 +131,14 @@ pub(crate) fn confirm_overwrite(plan: &Plan, stdout: &mut impl Write) -> Result<
         let _ = writeln!(stdout, "  {path}");
     }
 
-    ask_confirm(Confirm::new("Overwrite them?").with_default(false))
+    let p = InquirePrompter;
+    p.confirm("Overwrite them?", false).map_err(map_prompt)
 }
 
-fn ask_text(question: Text<'_, '_>) -> Result<String, Error> {
-    question
-        .prompt()
-        .map_err(|err| Error::Prompt(err.to_string()))
-}
-
-fn ask_select(question: Select<'_, &'static str>) -> Result<&'static str, Error> {
-    question
-        .prompt()
-        .map_err(|err| Error::Prompt(err.to_string()))
-}
-
-fn ask_confirm(question: Confirm<'_>) -> Result<bool, Error> {
-    question
-        .prompt()
-        .map_err(|err| Error::Prompt(err.to_string()))
+fn map_prompt(err: ailura_core::PromptError) -> Error {
+    match err {
+        ailura_core::PromptError::Cancelled => Error::Prompt("cancelled".to_string()),
+        ailura_core::PromptError::NoTerminal => Error::NoTerminal,
+        ailura_core::PromptError::Other(s) => Error::Prompt(s),
+    }
 }

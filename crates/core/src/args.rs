@@ -292,4 +292,17 @@ mod tests {
         assert_eq!(f.id, "deploy");
         assert_eq!(f.negative_flag, Some("no-deploy"));
     }
+
+    #[test]
+    fn secret_field_is_sensitive() {
+        let f = Field::secret("token").prompt("Token?");
+        assert!(f.sensitive);
+        assert_eq!(f.field_type, FieldType::Secret);
+    }
+
+    #[test]
+    fn alias_collision_with_reserved_v() {
+        let err = validate_alias("-v", &[]).unwrap_err();
+        assert!(matches!(err, AliasError::Reserved(_)));
+    }
 }

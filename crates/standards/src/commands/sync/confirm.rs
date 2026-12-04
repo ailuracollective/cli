@@ -1,15 +1,19 @@
-use inquire::Confirm;
+use ailura_core::{InquirePrompter, Prompter};
 
 use crate::Error;
 use crate::cli::SyncRequest;
 
 pub(super) fn confirm_deletion(count: usize, repo: &str) -> Result<bool, Error> {
-    Confirm::new(&format!(
-        "Permanently delete {count} unmanaged label(s) from {repo}?"
-    ))
-    .with_default(false)
-    .prompt()
-    .map_err(|err| Error::Prompt(err.to_string()))
+    let p = InquirePrompter;
+    p.confirm(
+        &format!("Permanently delete {count} unmanaged label(s) from {repo}?"),
+        false,
+    )
+    .map_err(|err| match err {
+        ailura_core::PromptError::Cancelled => Error::Prompt("cancelled".to_string()),
+        ailura_core::PromptError::NoTerminal => Error::NoTerminal,
+        ailura_core::PromptError::Other(s) => Error::Prompt(s),
+    })
 }
 
 pub(super) fn confirmation_policy(
@@ -41,6 +45,7 @@ mod tests {
             force: false,
             keep: Vec::new(),
             non_interactive: false,
+            interactive: false,
             target: None,
             verbose: false,
         }
