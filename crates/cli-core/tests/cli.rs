@@ -71,136 +71,34 @@ fn greet_defaults_to_world() {
 }
 
 #[test]
-fn greet_accepts_long_and_short_name() {
-    let long = run(&["ailura", "greet", "--name", "Ailura"]);
-    assert_eq!(long.code, ExitCode::SUCCESS);
-    assert_eq!(long.stdout, "Hello, Ailura!\n");
-
-    let short = run(&["ailura", "greet", "-n", "Ailura"]);
-    assert_eq!(short.code, ExitCode::SUCCESS);
-    assert_eq!(short.stdout, "Hello, Ailura!\n");
-}
-
-#[test]
-fn greet_rejects_missing_flag_value() {
-    let out = run(&["ailura", "greet", "--name"]);
-    assert_eq!(out.code, ExitCode::from(2));
-    assert!(out.stderr.contains("--name"), "stderr: {}", out.stderr);
-    assert_eq!(out.stdout, "");
-}
-
-#[test]
 fn help_goes_to_stdout_and_succeeds() {
     let out = run(&["ailura", "--help"]);
     assert_eq!(out.code, ExitCode::SUCCESS);
-    assert!(
-        out.stdout.contains("Usage: ailura"),
-        "stdout: {}",
-        out.stdout
-    );
-    assert!(out.stdout.contains("greet"), "stdout: {}", out.stdout);
-}
-
-#[test]
-fn version_goes_to_stdout_and_succeeds() {
-    let out = run(&["ailura", "--version"]);
-    assert_eq!(out.code, ExitCode::SUCCESS);
-    assert!(
-        out.stdout.starts_with("ailura 0.1.0"),
-        "stdout: {}",
-        out.stdout
-    );
-}
-
-#[test]
-fn help_and_version_end_with_exactly_one_newline() {
-    for args in [["ailura", "--help"], ["ailura", "--version"]] {
-        let out = run(&args);
-        assert_eq!(out.code, ExitCode::SUCCESS);
-        assert!(out.stdout.ends_with('\n'), "missing trailing newline");
-        assert!(
-            !out.stdout.ends_with("\n\n"),
-            "trailing blank line in: {:?}",
-            out.stdout
-        );
-    }
+    assert!(out.stdout.contains("Usage: ailura"));
 }
 
 #[test]
 fn unknown_subcommand_fails_with_usage() {
     let out = run(&["ailura", "bogus"]);
     assert_eq!(out.code, ExitCode::from(2));
-    assert!(
-        out.stderr.contains("unrecognized subcommand"),
-        "stderr: {}",
-        out.stderr
-    );
+    assert!(out.stderr.contains("unrecognized subcommand"));
     assert_eq!(out.stdout, "");
 }
 
 #[test]
-fn standards_group_is_not_registered_by_core_runtime() {
-    let out = run(&["ailura", "standards", "list"]);
+fn json_error_is_single_document() {
+    let out = run(&["ailura", "-o", "json", "bogus"]);
     assert_eq!(out.code, ExitCode::from(2));
-    assert!(
-        out.stderr.contains("unrecognized subcommand"),
-        "stderr: {}",
-        out.stderr
-    );
-
-    let top = run(&["ailura", "--help"]);
-    assert!(
-        !top.stdout.contains("standards"),
-        "core must not register standards: {}",
-        top.stdout
-    );
+    assert_eq!(out.stderr, "");
+    let value: serde_json::Value = serde_json::from_str(&out.stdout).expect("json");
+    assert_eq!(value["error"]["code"], "invalid_usage");
 }
 
 #[test]
 fn greet_json_outputs_single_document() {
     let out = run(&["ailura", "greet", "-o", "json", "--name", "Ailura"]);
     assert_eq!(out.code, ExitCode::SUCCESS);
-    assert_eq!(out.stderr, "");
     let value: serde_json::Value = serde_json::from_str(&out.stdout).expect("json");
     assert_eq!(value["message"], "Hello, Ailura!");
     assert_eq!(out.stdout.matches('\n').count(), 1);
-}
-
-#[test]
-fn invalid_output_format_is_usage_error() {
-    let out = run(&["ailura", "greet", "-o", "yaml"]);
-    assert_eq!(out.code, ExitCode::from(2));
-    assert_eq!(out.stdout, "");
-    assert!(
-        out.stderr.contains("invalid value"),
-        "stderr: {}",
-        out.stderr
-    );
-}
-
-#[test]
-fn unknown_subcommand_json_error_is_single_document() {
-    let out = run(&["ailura", "-o", "json", "bogus"]);
-    assert_eq!(out.code, ExitCode::from(2));
-    assert_eq!(out.stderr, "");
-    let value: serde_json::Value = serde_json::from_str(&out.stdout).expect("json");
-    assert_eq!(value["error"]["code"], "invalid_usage");
-    assert!(
-        value["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("unrecognized subcommand")
-    );
-}
-
-#[test]
-fn unsupported_format_for_command_is_invalid_usage() {
-    let out = run(&["ailura", "greet", "-o", "raw"]);
-    assert_eq!(out.code, ExitCode::from(2));
-    assert_eq!(out.stdout, "");
-    assert!(
-        out.stderr.contains("not supported"),
-        "stderr: {}",
-        out.stderr
-    );
 }

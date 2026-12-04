@@ -174,6 +174,7 @@ pub struct Group {
     pub(crate) metadata: CommandMetadata,
     pub(crate) commands: Vec<Box<dyn Registered>>,
     pub(crate) names: Vec<NameEntry>,
+    pub(crate) args: Vec<clap::Arg>,
 }
 
 impl Group {
@@ -182,11 +183,17 @@ impl Group {
             metadata: CommandMetadata::new(name, about),
             commands: Vec::new(),
             names: Vec::new(),
+            args: Vec::new(),
         }
     }
 
     pub fn with_aliases(mut self, aliases: &'static [&'static str]) -> Self {
         self.metadata = self.metadata.with_aliases(aliases);
+        self
+    }
+
+    pub fn arg(mut self, arg: impl Into<clap::Arg>) -> Self {
+        self.args.push(arg.into());
         self
     }
 
@@ -240,6 +247,9 @@ impl Group {
             .disable_help_subcommand(true);
         if !self.metadata.aliases.is_empty() {
             cmd = cmd.visible_aliases(self.metadata.aliases);
+        }
+        for arg in &self.args {
+            cmd = cmd.arg(arg.clone());
         }
         for command in &self.commands {
             cmd = cmd.subcommand(command.clap_command());

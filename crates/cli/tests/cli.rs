@@ -12,20 +12,48 @@ fn run(args: &[&str]) -> (ExitCode, String, String) {
 }
 
 #[test]
-fn greet_is_registered() {
-    let (code, out, err) = run(&["ailura", "greet", "--name", "Ailura"]);
+fn version_command_json() {
+    let (code, out, err) = run(&["ailura", "v", "-o", "json"]);
     assert_eq!(code, ExitCode::SUCCESS);
-    assert_eq!(out, "Hello, Ailura!\n");
+    assert!(err.is_empty(), "unexpected stderr: {err}");
+    let v: serde_json::Value = serde_json::from_str(&out).expect("json");
+    assert_eq!(v["name"], "ailura");
+    assert_eq!(v["version"], env!("CARGO_PKG_VERSION"));
+}
+
+#[test]
+fn version_command_human() {
+    let (code, out, err) = run(&["ailura", "version"]);
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert_eq!(out, format!("ailura {}\n", env!("CARGO_PKG_VERSION")));
     assert!(err.is_empty(), "unexpected stderr: {err}");
 }
 
 #[test]
-fn help_lists_greet() {
+fn greet_is_unknown_command() {
+    let (code, _out, err) = run(&["ailura", "greet"]);
+    assert_eq!(code, ExitCode::from(2));
+    assert!(
+        err.contains("unrecognized subcommand") || err.contains("unknown"),
+        "stderr: {err}"
+    );
+}
+
+#[test]
+fn help_lists_version_not_greet() {
     let (code, out, err) = run(&["ailura", "--help"]);
     assert_eq!(code, ExitCode::SUCCESS);
     assert!(err.is_empty(), "unexpected stderr: {err}");
-    assert!(out.contains("greet"));
-    assert!(out.contains("Print a greeting."));
+    assert!(out.contains("version"));
+    assert!(!out.contains("greet"), "greet must be removed: {out}");
+}
+
+#[test]
+fn root_version_flag_uses_compiled_metadata() {
+    let (code, out, err) = run(&["ailura", "--version"]);
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert!(err.is_empty(), "unexpected stderr: {err}");
+    assert_eq!(out.trim(), format!("ailura {}", env!("CARGO_PKG_VERSION")));
 }
 
 #[cfg(feature = "standards")]
@@ -47,17 +75,8 @@ fn standards_group_is_mounted_when_feature_is_on() {
 }
 
 #[test]
-fn greet_json_is_single_document() {
-    let (code, out, err) = run(&["ailura", "greet", "-o", "json", "--name", "Ailura"]);
-    assert_eq!(code, ExitCode::SUCCESS);
-    assert!(err.is_empty(), "stderr: {err}");
-    let v: serde_json::Value = serde_json::from_str(&out).expect("json");
-    assert_eq!(v["message"], "Hello, Ailura!");
-}
-
-#[test]
 fn invalid_output_format_is_rejected() {
-    let (code, out, err) = run(&["ailura", "greet", "-o", "nope"]);
+    let (code, out, err) = run(&["ailura", "version", "-o", "nope"]);
     assert_eq!(code, ExitCode::from(2));
     assert!(out.is_empty(), "stdout: {out}");
     assert!(err.contains("invalid value"), "stderr: {err}");
@@ -89,4 +108,64 @@ fn standards_json_error_on_unknown_subcommand() {
     assert!(err.is_empty(), "stderr: {err}");
     let v: serde_json::Value = serde_json::from_str(&out).expect("json");
     assert_eq!(v["error"]["code"], "invalid_usage");
+}
+
+#[cfg(feature = "standards")]
+#[test]
+fn standards_alias_s_and_command_aliases_are_advertised() {
+    let (code, out, err) = run(&["ailura", "s", "--help"]);
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert!(err.is_empty(), "unexpected stderr: {err}");
+    assert!(out.contains("list"), "stdout: {out}");
+    assert!(out.contains("ls"), "stdout: {out}");
+    assert!(out.contains("show"), "stdout: {out}");
+    assert!(out.contains("sh"), "stdout: {out}");
+    assert!(out.contains("versions"), "stdout: {out}");
+}
+
+#[cfg(feature = "standards")]
+#[test]
+fn standards_versions_alias_v_is_advertised() {
+    let (code, out, err) = run(&["ailura", "standards", "v", "--help"]);
+    // --help on versions subcommand should succeed
+    assert_eq!(code, ExitCode::SUCCESS);
+    assert!(err.is_empty(), "unexpected stderr: {err}");
+    assert!(out.contains("--remote"), "stdout: {out}");
+    assert!(out.contains("--download"), "stdout: {out}");
+    assert!(out.contains("--refresh"), "stdout: {out}");
+}
+
+#[cfg(feature = "standards")]
+#[test]
+fn standards_scope_flags_are_accepted() {
+    // Parsing/validation should accept -r/-b/--rv aliases at group scope.
+    // We use --help to avoid network access.
+    let (code, out, err) = run(&["ailura", "s", "-r", "acme/std", "ls", "--help"]);
+    assert_eq!(code, ExitCode::SUCCESS, "stderr: {err}");
+    assert!(
+        out.contains("list") || out.contains("List") || out.contains("Usage"),
+        "stdout: {out}"
+    );
+}
+
+#[test]
+fn both_binaries_share_same_entry_behavior() {
+    // both binaries call cli::run() -> same registry/output
+    let (code1, out1, err1) = run(&["alu", "v", "-o", "json"]);
+    let (code2, out2, err2) = run(&["ailura", "v", "-o", "json"]);
+    assert_eq!(code1, code2);
+    assert_eq!(out1, out2);
+    assert_eq!(err1, err2);
+}
+
+#[cfg(feature = "standards")]
+#[test]
+fn standards_branch_and_rev_conflict() {
+    let (code, out, err) = run(&["ailura", "s", "--branch", "--rev", "v1.0.0", "ls"]);
+    assert_eq!(code, ExitCode::from(2));
+    assert!(out.is_empty(), "stdout: {out}");
+    assert!(
+        err.contains("cannot be used with") || err.to_lowercase().contains("conflict"),
+        "stderr: {err}"
+    );
 }

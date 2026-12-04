@@ -1,0 +1,125 @@
+use crate::Error;
+use crate::config::Config;
+
+pub const DEFAULT_COMMENT_AUTHOR: &str = "AiluraKitty";
+pub const DEFAULT_COMMENT_TOKEN: &str = "AILURA_PR_COMPLIANCE_TOKEN";
+
+/// How `init` treats `.github/CODEOWNERS`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CodeownersMode {
+    /// Leave whatever the repository already has.
+    Keep,
+    /// Never write the file.
+    Skip,
+    /// Generate the standard's pattern structure with these owners.
+    Owners(Vec<String>),
+}
+
+impl CodeownersMode {
+    fn from_record(config: &Config) -> Self {
+        match config.text(Some("codeowners"), "mode") {
+            Some("skip") => Self::Skip,
+            Some("owners") => Self::Owners(config.strings("codeowners", "owners")),
+            _ => Self::Keep,
+        }
+    }
+
+    fn write(&self, config: &mut Config) {
+        match self {
+            Self::Keep => {
+                config.set_in("codeowners", "mode", "keep");
+                config.remove_in("codeowners", "owners");
+            }
+            Self::Skip => {
+                config.set_in("codeowners", "mode", "skip");
+                config.remove_in("codeowners", "owners");
+            }
+            Self::Owners(owners) => {
+                config.set_in("codeowners", "mode", "owners");
+                config.set_strings("codeowners", "owners", owners);
+            }
+        }
+    }
+}
+
+/// One repository's adoption of the standard: the only model of that decision.
+///
+/// Prompts, flags, the repository record and the installer all read and write
+/// this type, so the schema of the record is understood in exactly one place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Adoption {
+    pub version: String,
+    pub repo: String,
+    pub codeowners: CodeownersMode,
+    pub policy: bool,
+    pub status_comment: bool,
+    pub comment_author: String,
+    pub comment_token: String,
+    pub release: String,
+    pub deploy: bool,
+    pub conventions: bool,
+}
+
+impl Adoption {
+    /// The record supplies every answer; an absent record yields the documented
+    /// defaults, which is what makes re-running `init` non-destructive.
+    pub fn from_config(config: &Config, repo: &str) -> Self {
+        Self {
+            version: config.text(None, "version").unwrap_or_default().to_string(),
+            repo: repo.to_string(),
+            codeowners: CodeownersMode::from_record(config),
+            policy: config.boolean("policy", "enabled").unwrap_or(true),
+            status_comment: config.boolean("policy", "status_comment").unwrap_or(false),
+            comment_author: config
+                .text(Some("policy"), "comment_author")
+                .unwrap_or(DEFAULT_COMMENT_AUTHOR)
+                .to_string(),
+            comment_token: config
+                .text(Some("policy"), "comment_token")
+                .unwrap_or(DEFAULT_COMMENT_TOKEN)
+                .to_string(),
+            release: config
+                .text(Some("release"), "tool")
+                .unwrap_or("none")
+                .to_string(),
+            deploy: config.boolean("deploy", "enabled").unwrap_or(false),
+            conventions: config
+                .boolean("conventions", "organization")
+                .unwrap_or(true),
+        }
+    }
+
+    /// Writes the adoption into the record, then saves it.
+    pub fn store(&self, config: &mut Config) -> Result<(), Error> {
+        config.set("version", &self.version);
+        config.set("repo", &self.repo);
+        config.set_bool("policy", "enabled", self.policy);
+        config.set_bool("policy", "status_comment", self.status_comment);
+        if self.status_comment {
+            config.set_in("policy", "comment_author", &self.comment_author);
+            config.set_in("policy", "comment_token", &self.comment_token);
+        }
+        self.codeowners.write(config);
+        config.set_in("release", "tool", &self.release);
+        config.set_bool("deploy", "enabled", self.deploy);
+        config.set_bool("conventions", "organization", self.conventions);
+        config.save()
+    }
+
+    /// The version recorded in the repository, if any.
+    pub fn pinned_version(&self) -> Option<&str> {
+        (!self.version.is_empty()).then_some(self.version.as_str())
+    }
+
+    pub fn uses_release_please(&self) -> bool {
+        self.release == "release-please"
+    }
+}
+
+/// Precedence for the repository holding the standard: flag, then record, then
+/// the canonical repository.
+pub fn resolve_repo(flag: Option<&str>, config: &Config) -> String {
+    flag.map(str::to_string)
+        .or_else(|| config.text(None, "repo").map(str::to_string))
+        .unwrap_or_else(|| crate::scope::DEFAULT_REPO.to_string())
+}
