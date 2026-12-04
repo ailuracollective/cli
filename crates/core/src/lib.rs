@@ -13,6 +13,7 @@ pub use command::{
     Command, CommandContext, CommandError, CommandMetadata, CommandResult, Group,
     RegistrationError, Registry,
 };
+pub use prompt::{InteractionMode, PromptError, Prompter, is_tty, resolve_mode};
 
 /// Entry point shared by every binary in `crates/cli`.
 pub fn run() -> ExitCode {
@@ -57,3 +58,4 @@ pub fn builtin_registry() -> Result<Registry, RegistrationError> {
 }
 
 pub mod args;
+pub mod prompt;
