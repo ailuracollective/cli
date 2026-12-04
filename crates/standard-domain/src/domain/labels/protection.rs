@@ -2,6 +2,7 @@ use super::composition::same_name;
 use super::reconciliation::unmanaged_label_names;
 use crate::domain::overrides::Label;
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LabelChange {
     Create(Label),

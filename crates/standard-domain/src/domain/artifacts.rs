@@ -1,5 +1,6 @@
 //! Pure artifact changeset model.
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChangeKind {
     Create,
@@ -8,18 +9,21 @@ pub enum ChangeKind {
     Conflict,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArtifactChange {
     pub path: String,
     pub kind: ChangeKind,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ArtifactChangeset {
     pub changes: Vec<ArtifactChange>,
 }
 
 impl ArtifactChangeset {
+    #[allow(dead_code)]
     pub fn compare(
         path: impl Into<String>,
         desired: &[u8],

@@ -139,7 +139,5 @@ impl Adoption {
 /// Precedence for the repository holding the standard: flag, then record, then
 /// the canonical repository.
 pub fn resolve_repo(flag: Option<&str>, config: &Config) -> String {
-    flag.map(str::to_string)
-        .or_else(|| config.text(None, "repo").map(str::to_string))
-        .unwrap_or_else(|| crate::scope::DEFAULT_REPO.to_string())
+    crate::domain::adoption::resolve_repo(flag, config.text(None, "repo"))
 }

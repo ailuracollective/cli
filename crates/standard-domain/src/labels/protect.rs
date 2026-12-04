@@ -1,5 +1,6 @@
+#[cfg_attr(not(test), allow(unused_imports))]
 pub use crate::domain::labels::protection::{
-    DEFAULT_PROTECTED_PATTERNS, deletion_limit, deletion_threshold_exceeded, is_protected,
+    deletion_limit, deletion_threshold_exceeded, is_protected,
 };
 
 use super::{DeleteReport, Label};

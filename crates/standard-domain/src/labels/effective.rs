@@ -1,6 +1,5 @@
 use super::{CaseMismatch, Label, LocalConfig};
 use crate::Error;
-pub use crate::domain::labels::composition::RESERVED_FAMILIES;
 
 pub fn effective_labels(core: &[Label], local: &LocalConfig) -> Result<Vec<Label>, Error> {
     crate::domain::labels::composition::effective_labels(core, local)

@@ -1,11 +1,13 @@
 //! Pure source identity model.
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepositoryId {
     owner: String,
     name: String,
 }
 
+#[allow(dead_code)]
 impl RepositoryId {
     pub fn parse(value: &str) -> Result<Self, String> {
         let (owner, name) = value
@@ -33,6 +35,7 @@ impl RepositoryId {
     }
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SourceSelector {
     LatestRelease,
@@ -40,6 +43,7 @@ pub enum SourceSelector {
     Rev(String),
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedSource {
     pub repository: RepositoryId,
