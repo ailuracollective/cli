@@ -1,6 +1,7 @@
 pub mod command;
 pub mod commands;
 pub mod output;
+pub mod planned;
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -11,11 +12,15 @@ pub use args::{
     is_combined_short, resolve_bool_precedence, resolve_boolean, resolve_text, validate_alias,
 };
 pub use command::{
-    Command, CommandContext, CommandError, CommandMetadata, CommandResult, Group,
-    RegistrationError, Registry,
+    Clipboard, Command, CommandContext, CommandError, CommandMetadata, CommandResult, Group,
+    RegistrationError, Registry, Services,
 };
 pub use output::{ErrorBody, ErrorEnvelope, OutputFormat, RenderOutput};
 pub use prompt::{InquirePrompter, InteractionMode, PromptError, Prompter, is_tty, resolve_mode};
+
+pub use planned::{
+    Authorization, Plan, PlannedCapabilities, PlannedCommand, PlannedOutcome, run_planned,
+};
 
 /// Entry point shared by every binary in `crates/cli`.
 pub fn run() -> ExitCode {

@@ -7,6 +7,29 @@ use clap::{Arg, ArgMatches, Args, FromArgMatches};
 use serde::Serialize;
 
 use crate::output::{OutputFormat, RenderOutput, render_error_json, render_json};
+use crate::planned::{PlannedCommand, PlannedOutcome, run_planned};
+
+/// Clipboard service abstraction for injectable handoff behavior.
+pub trait Clipboard {
+    fn copy(&self, text: &str) -> Result<(), String>;
+}
+
+/// Injectable runtime services.
+pub struct Services<'a> {
+    pub prompter: Option<&'a dyn crate::prompt::Prompter>,
+    pub clipboard: Option<&'a dyn Clipboard>,
+    pub is_tty: bool,
+}
+
+impl<'a> Default for Services<'a> {
+    fn default() -> Self {
+        Self {
+            prompter: None,
+            clipboard: None,
+            is_tty: crate::prompt::is_tty(),
+        }
+    }
+}
 
 /// Metadata for a command or group. Names are stable CLI identifiers; aliases are optional.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +60,7 @@ pub struct CommandContext<'a> {
     pub stderr: &'a mut dyn Write,
     pub format: OutputFormat,
     pub verbose: bool,
+    pub services: Services<'a>,
 }
 
 /// Stable, typed command error.
@@ -237,6 +261,85 @@ impl<C: Command> Registered for TypedCommand<C> {
     }
 }
 
+struct TypedPlannedCommand<C: PlannedCommand> {
+    command: C,
+}
+
+impl<C: PlannedCommand> Registered for TypedPlannedCommand<C> {
+    fn metadata(&self) -> CommandMetadata {
+        C::metadata()
+    }
+
+    fn clap_command(&self) -> clap::Command {
+        let meta = C::metadata();
+        let mut cmd = C::Input::augment_args(clap::Command::new(meta.name))
+            .about(meta.about)
+            .disable_help_subcommand(true);
+        if !meta.aliases.is_empty() {
+            cmd = cmd.visible_aliases(meta.aliases);
+        }
+        cmd
+    }
+
+    fn execute(&self, matches: &ArgMatches, ctx: &mut CommandContext<'_>) -> CommandResult<()> {
+        let input = C::Input::from_arg_matches(matches)
+            .map_err(|err| CommandError::invalid_usage(err.to_string()))?;
+        let caps = C::capabilities();
+        let auth = C::authorization(&input, ctx);
+        if auth.dry_run && !caps.dry_run {
+            return Err(CommandError::invalid_usage(
+                "--dry-run is not supported by this command",
+            ));
+        }
+        if auth.yes && !caps.confirm {
+            return Err(CommandError::invalid_usage(
+                "--yes is not supported by this command",
+            ));
+        }
+        if auth.force && !caps.force {
+            return Err(CommandError::invalid_usage(
+                "--force is not supported by this command",
+            ));
+        }
+        let mut confirmer = |plan: &C::Plan, ctx: &mut CommandContext<'_>| -> CommandResult<bool> {
+            let _ = plan;
+            let prompter = ctx.services.prompter.ok_or_else(|| {
+                CommandError::runtime(
+                    "confirmation_unavailable",
+                    "confirmation required but no prompter is available",
+                )
+            })?;
+            prompter
+                .confirm("Apply changes?", false)
+                .map_err(|e| match e {
+                    crate::prompt::PromptError::Cancelled => crate::planned::cancelled(),
+                    crate::prompt::PromptError::NoTerminal => {
+                        crate::planned::confirmation_required()
+                    }
+                    crate::prompt::PromptError::Other(msg) => {
+                        CommandError::runtime("prompt_failed", msg)
+                    }
+                })
+        };
+        match run_planned(&self.command, input, ctx, auth, Some(&mut confirmer))? {
+            PlannedOutcome::Simulated => Ok(()),
+            PlannedOutcome::Applied(output) => render_by_format(&output, ctx),
+            PlannedOutcome::AppliedWithHandoffError {
+                output,
+                handoff_error,
+            } => {
+                // Report actual applied state, then surface handoff failure.
+                render_by_format(&output, ctx)?;
+                Err(handoff_error)
+            }
+        }
+    }
+
+    fn supported_formats_for(&self, _matches: &ArgMatches) -> &'static [OutputFormat] {
+        C::supported_formats()
+    }
+}
+
 fn render_by_format<T: RenderOutput>(
     output: &T,
     ctx: &mut CommandContext<'_>,
@@ -345,6 +448,18 @@ impl Group {
         validate_name(&self.names, &meta)?;
         record_name(&mut self.names, &meta);
         self.commands.push(Box::new(TypedCommand { command }));
+        Ok(self)
+    }
+
+    pub fn register_planned<C: PlannedCommand + 'static>(
+        &mut self,
+        command: C,
+    ) -> Result<&mut Self, RegistrationError> {
+        let meta = C::metadata();
+        validate_name(&self.names, &meta)?;
+        record_name(&mut self.names, &meta);
+        self.commands
+            .push(Box::new(TypedPlannedCommand { command }));
         Ok(self)
     }
 
@@ -503,6 +618,14 @@ impl Registry {
         Ok(self)
     }
 
+    pub fn register_planned<C: PlannedCommand + 'static>(
+        &mut self,
+        command: C,
+    ) -> Result<&mut Self, RegistrationError> {
+        self.root.register_planned(command)?;
+        Ok(self)
+    }
+
     pub fn register_group(&mut self, group: Group) -> Result<&mut Self, RegistrationError> {
         let meta = group.metadata;
         validate_name(&self.root.names, &meta)?;
@@ -577,6 +700,7 @@ impl Registry {
                     stderr,
                     format,
                     verbose: false,
+                    services: Services::default(),
                 };
                 // Validate format support against the selected command path.
                 let supported = self.root.supported_formats_for_path(&matches);
