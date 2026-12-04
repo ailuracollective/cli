@@ -77,7 +77,6 @@ impl Plan {
             self.entries.sort_by(|l, r| l.path.cmp(&r.path));
         }
     }
-
 }
 
 /// Builds the plan without touching the target.

@@ -212,10 +212,16 @@ mod tests {
     #[test]
     fn a_flag_answers_the_question() {
         let mut request = request();
-        assert_eq!(decided_by_flags_common(&CommonRequest::from(&request)), Some(Delivery::Console));
+        assert_eq!(
+            decided_by_flags_common(&CommonRequest::from(&request)),
+            Some(Delivery::Console)
+        );
 
         request.clipboard = true;
-        assert_eq!(decided_by_flags_common(&CommonRequest::from(&request)), Some(Delivery::Clipboard));
+        assert_eq!(
+            decided_by_flags_common(&CommonRequest::from(&request)),
+            Some(Delivery::Clipboard)
+        );
 
         request.no_handoff = true;
         assert_eq!(
@@ -230,7 +236,10 @@ mod tests {
         let mut request = request();
         request.non_interactive = false;
 
-        assert_eq!(decided_by_flags_common(&CommonRequest::from(&request)), None);
+        assert_eq!(
+            decided_by_flags_common(&CommonRequest::from(&request)),
+            None
+        );
     }
 
     #[test]

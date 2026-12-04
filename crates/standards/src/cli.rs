@@ -195,7 +195,6 @@ pub struct InitRequest {
     /// Do not offer the handoff prompt at the end of the run.
     #[arg(long)]
     pub no_handoff: bool,
-
 }
 
 /// Flags accepted by `standards update`.
@@ -260,7 +259,6 @@ pub struct UpdateRequest {
     /// Do not offer the handoff prompt at the end of the run.
     #[arg(long)]
     pub no_handoff: bool,
-
 }
 
 /// Flags accepted by `standards lock`.

@@ -45,9 +45,9 @@ mod tests {
 
     use super::fold_common;
     use crate::cli::InitRequest;
-    use crate::standard::engine::CommonRequest;
     use crate::standard::adoption::{Adoption, CodeownersMode};
     use crate::standard::config::Config;
+    use crate::standard::engine::CommonRequest;
     use crate::test_support::TempDir;
 
     fn request() -> InitRequest {
@@ -147,7 +147,8 @@ mod tests {
         let mut request = request();
         request.codeowners = vec!["acme/core".to_string()];
 
-        let err = fold_common(&mut adoption, &CommonRequest::from(&request)).expect_err("must be rejected");
+        let err = fold_common(&mut adoption, &CommonRequest::from(&request))
+            .expect_err("must be rejected");
         assert!(err.to_string().contains("acme/core"), "{err}");
     }
 }

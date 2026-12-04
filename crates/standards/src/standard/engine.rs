@@ -2,7 +2,6 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-
 use crate::Error;
 use crate::cli::{InitRequest, UpdateRequest};
 use crate::standard::adoption::{self, Adoption};
@@ -183,7 +182,9 @@ pub fn run(
         crate::commands::init::handoff::emit_common(&resolved.snapshot, request, stdout)?;
     }
 
-    Ok(EngineResult { materialize: report })
+    Ok(EngineResult {
+        materialize: report,
+    })
 }
 
 fn adoption_from_manifest(manifest: &Manifest, repo: &str, legacy: &Config) -> Adoption {

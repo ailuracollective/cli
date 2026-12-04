@@ -98,7 +98,13 @@ pub fn run(group: &Standards, request: &LockRequest, stdout: &mut impl Write) ->
     let resolved_version = if loaded.manifest.is_rolling() {
         None
     } else {
-        Some(resolved.reference.trim().trim_start_matches('v').to_string())
+        Some(
+            resolved
+                .reference
+                .trim()
+                .trim_start_matches('v')
+                .to_string(),
+        )
     };
 
     let lock = Lockfile {

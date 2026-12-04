@@ -60,19 +60,31 @@ fn select_matching_version(constraint: &str, versions: &[String]) -> Option<Stri
 
 fn version_matches(constraint: &str, candidate: &str) -> bool {
     let (op, want) = parse_op(constraint);
-    let Some(want) = parse_semver_tuple(want) else { return false; };
+    let Some(want) = parse_semver_tuple(want) else {
+        return false;
+    };
     let cand_norm = candidate.trim().trim_start_matches('v');
-    let Some(cand) = parse_semver_tuple(cand_norm) else { return false; };
+    let Some(cand) = parse_semver_tuple(cand_norm) else {
+        return false;
+    };
     match op {
         "=" | "" => cand == want,
         "^" => {
-            if cand < want { return false; }
-            if want.0 != 0 { cand.0 == want.0 }
-            else if want.1 != 0 { cand.0 == 0 && cand.1 == want.1 }
-            else { cand.0 == 0 && cand.1 == 0 && cand.2 == want.2 }
+            if cand < want {
+                return false;
+            }
+            if want.0 != 0 {
+                cand.0 == want.0
+            } else if want.1 != 0 {
+                cand.0 == 0 && cand.1 == want.1
+            } else {
+                cand.0 == 0 && cand.1 == 0 && cand.2 == want.2
+            }
         }
         "~" => {
-            if cand < want { return false; }
+            if cand < want {
+                return false;
+            }
             cand.0 == want.0 && cand.1 == want.1
         }
         ">=" => cand >= want,
@@ -98,7 +110,9 @@ fn parse_semver_tuple(value: &str) -> Option<(u64, u64, u64)> {
     let major = parts.next()?.parse().ok()?;
     let minor = parts.next()?.parse().ok()?;
     let patch = parts.next()?.parse().ok()?;
-    if parts.next().is_some() { return None; }
+    if parts.next().is_some() {
+        return None;
+    }
     Some((major, minor, patch))
 }
 
