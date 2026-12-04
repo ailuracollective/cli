@@ -40,6 +40,55 @@ pub fn fields() -> Vec<Field> {
     ]
 }
 
+/// Build clap args for sync from the canonical schema (single source of truth).
+pub fn augment_args(cmd: clap::Command) -> clap::Command {
+    cmd.arg(clap::Arg::new("repo").value_name("OWNER/NAME")
+            .help("GitHub repository to sync labels into, as `owner/name`. When omitted, resolved from current origin."))
+        .arg(clap::Arg::new("dry_run").long("dry-run").action(clap::ArgAction::SetTrue)
+            .help("Show the full plan without changing any remote labels. Dry runs still read remote labels to plan updates, case corrections, and deletions."))
+        .arg(clap::Arg::new("all").long("all").action(clap::ArgAction::SetTrue)
+            .help("Also sync core manifest labels that have no `[Ailura]` marker."))
+        .arg(clap::Arg::new("delete_unmanaged").long("delete-unmanaged").action(clap::ArgAction::SetTrue)
+            .help("DESTRUCTIVE: permanently delete remote labels outside the managed set. Confirmation is required only when at least one deletion is planned. Use --dry-run first. Protected labels are never deleted."))
+        .arg(clap::Arg::new("yes").long("yes").requires("delete_unmanaged").action(clap::ArgAction::SetTrue)
+            .help("Confirm permanent deletion for scripts and other non-interactive runs."))
+        .arg(clap::Arg::new("force").long("force").requires("delete_unmanaged").action(clap::ArgAction::SetTrue)
+            .help("Bypass the deletion threshold; never bypasses protected patterns or confirmation."))
+        .arg(clap::Arg::new("keep").long("keep").value_name("PATTERN").action(clap::ArgAction::Append)
+            .help("Protect additional remote labels from deletion; repeatable and case-insensitive. PATTERN is an exact label name, a family prefix ending in `/`, or a trailing `*` glob."))
+        .arg(clap::Arg::new("non_interactive").long("non-interactive").visible_alias("ni").conflicts_with("interactive")
+            .action(clap::ArgAction::SetTrue).help("Never prompt; planned deletions require --yes and mismatches --target."))
+        .arg(clap::Arg::new("interactive").long("interactive").short('i').conflicts_with("non_interactive")
+            .action(clap::ArgAction::SetTrue).help("Force interactive prompts when a terminal is attached."))
+        .arg(clap::Arg::new("target").long("target")
+            .value_parser(clap::builder::EnumValueParser::<crate::cli::SyncTarget>::new())
+            .value_name("current|named").requires("repo")
+            .help("Resolve a mismatch between OWNER/NAME and the current repository's origin."))
+        .arg(clap::Arg::new("verbose").long("verbose").action(clap::ArgAction::SetTrue)
+            .help("Print per-label origin, override, drop, case-mismatch, and operation detail."))
+}
+
+pub fn from_arg_matches(
+    matches: &clap::ArgMatches,
+) -> clap::error::Result<crate::cli::SyncRequest> {
+    Ok(crate::cli::SyncRequest {
+        repo: matches.get_one::<String>("repo").cloned(),
+        dry_run: matches.get_flag("dry_run"),
+        all: matches.get_flag("all"),
+        delete_unmanaged: matches.get_flag("delete_unmanaged"),
+        yes: matches.get_flag("yes"),
+        force: matches.get_flag("force"),
+        keep: matches
+            .get_many::<String>("keep")
+            .map(|v| v.cloned().collect())
+            .unwrap_or_default(),
+        non_interactive: matches.get_flag("non_interactive"),
+        interactive: matches.get_flag("interactive"),
+        target: matches.get_one::<crate::cli::SyncTarget>("target").copied(),
+        verbose: matches.get_flag("verbose"),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

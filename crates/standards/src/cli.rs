@@ -130,185 +130,159 @@ impl VersionsRequest {
 ///
 /// With a terminal attached the missing answers are asked interactively; with
 /// `--non-interactive` every decision must come from a flag.
-#[derive(Debug, clap::Args)]
+#[derive(Debug, Clone)]
 pub struct InitRequest {
     /// Repository to initialize.
-    #[arg(long, value_name = "DIR", default_value = ".")]
     pub path: std::path::PathBuf,
-
     /// Ask nothing; take every decision from flags.
-    #[arg(long, alias = "ni", conflicts_with = "interactive")]
     pub non_interactive: bool,
-
     /// Force interactive prompts when a terminal is attached.
-    #[arg(long, short = 'i', conflicts_with = "non_interactive")]
     pub interactive: bool,
-
     /// CODEOWNERS owners, comma separated. Omit to keep the existing file.
-    #[arg(long, value_name = "OWNERS", value_delimiter = ',')]
     pub codeowners: Vec<String>,
-
     /// Never write CODEOWNERS.
-    #[arg(long, conflicts_with = "codeowners")]
     pub no_codeowners: bool,
-
-    /// Do not install the policy gate.
-    #[arg(long, conflicts_with = "policy")]
-    pub no_policy: bool,
-
     /// Install the policy gate.
-    #[arg(long, conflicts_with = "no_policy")]
     pub policy: bool,
-
+    /// Do not install the policy gate.
+    pub no_policy: bool,
     /// Enable the pull-request status comment, which needs a token secret.
-    #[arg(long, conflicts_with = "no_status_comment")]
     pub status_comment: bool,
-
     /// Disable the pull-request status comment.
-    #[arg(long, conflicts_with = "status_comment")]
     pub no_status_comment: bool,
-
     /// Login that posts the status comment.
-    #[arg(long, value_name = "LOGIN")]
     pub comment_author: Option<String>,
-
     /// Name of the repository secret holding the comment token.
-    #[arg(long, value_name = "SECRET")]
     pub comment_token: Option<String>,
-
     /// Record that the repository uses Release Please.
-    #[arg(long, conflicts_with = "no_release")]
     pub release: bool,
-
     /// Record that the repository does not use Release Please.
-    #[arg(long, conflicts_with = "release")]
     pub no_release: bool,
-
     /// Record that the repository deploys.
-    #[arg(long, conflicts_with = "no_deploy")]
     pub deploy: bool,
-
     /// Record that the repository does not deploy.
-    #[arg(long, conflicts_with = "deploy")]
     pub no_deploy: bool,
-
-    /// Do not copy the organization conventions.
-    #[arg(long, conflicts_with = "conventions")]
-    pub no_conventions: bool,
-
     /// Copy the organization conventions.
-    #[arg(long, conflicts_with = "no_conventions")]
     pub conventions: bool,
-
+    /// Do not copy the organization conventions.
+    pub no_conventions: bool,
     /// Show what would be written without touching anything.
-    #[arg(long)]
     pub dry_run: bool,
-
     /// Overwrite files that differ from the standard.
-    #[arg(long)]
     pub force: bool,
-
     /// Copy the handoff prompt to the clipboard instead of asking.
-    ///
-    /// The prompt lists the work a literal copy cannot do: where this stack differs,
-    /// which owners review, and the release, deployment, and remote-label decisions.
-    /// Paste it into an agent to finish the adoption.
-    #[arg(long, conflicts_with = "no_handoff")]
     pub clipboard: bool,
-
     /// Do not offer the handoff prompt at the end of the run.
-    #[arg(long)]
     pub no_handoff: bool,
 }
 
 /// Flags accepted by `standards update`.
-#[derive(Debug, clap::Args)]
+#[derive(Debug, Clone)]
 pub struct UpdateRequest {
     /// Repository to update.
-    #[arg(long, value_name = "DIR", default_value = ".")]
     pub path: std::path::PathBuf,
-
     /// Ask nothing; take every decision from flags.
-    #[arg(long, alias = "ni", conflicts_with = "interactive")]
     pub non_interactive: bool,
-
     /// Force interactive prompts when a terminal is attached.
-    #[arg(long, short = 'i', conflicts_with = "non_interactive")]
     pub interactive: bool,
-
     /// CODEOWNERS owners, comma separated. Omit to keep the existing file.
-    #[arg(long, value_name = "OWNERS", value_delimiter = ',')]
     pub codeowners: Vec<String>,
-
     /// Never write CODEOWNERS.
-    #[arg(long, conflicts_with = "codeowners")]
     pub no_codeowners: bool,
-
-    /// Do not install the policy gate.
-    #[arg(long, conflicts_with = "policy")]
-    pub no_policy: bool,
-
     /// Install the policy gate.
-    #[arg(long, conflicts_with = "no_policy")]
     pub policy: bool,
-
+    /// Do not install the policy gate.
+    pub no_policy: bool,
     /// Enable the pull-request status comment, which needs a token secret.
-    #[arg(long, conflicts_with = "no_status_comment")]
     pub status_comment: bool,
-
     /// Disable the pull-request status comment.
-    #[arg(long, conflicts_with = "status_comment")]
     pub no_status_comment: bool,
-
     /// Login that posts the status comment.
-    #[arg(long, value_name = "LOGIN")]
     pub comment_author: Option<String>,
-
     /// Name of the repository secret holding the comment token.
-    #[arg(long, value_name = "SECRET")]
     pub comment_token: Option<String>,
-
     /// Record that the repository uses Release Please.
-    #[arg(long, conflicts_with = "no_release")]
     pub release: bool,
-
     /// Record that the repository does not use Release Please.
-    #[arg(long, conflicts_with = "release")]
     pub no_release: bool,
-
     /// Record that the repository deploys.
-    #[arg(long, conflicts_with = "no_deploy")]
     pub deploy: bool,
-
     /// Record that the repository does not deploy.
-    #[arg(long, conflicts_with = "deploy")]
     pub no_deploy: bool,
-
-    /// Do not copy the organization conventions.
-    #[arg(long, conflicts_with = "conventions")]
-    pub no_conventions: bool,
-
     /// Copy the organization conventions.
-    #[arg(long, conflicts_with = "no_conventions")]
     pub conventions: bool,
-
+    /// Do not copy the organization conventions.
+    pub no_conventions: bool,
     /// Show what would be written without touching anything.
-    #[arg(long)]
     pub dry_run: bool,
-
     /// Overwrite files that differ from the standard.
-    #[arg(long)]
     pub force: bool,
-
     /// Copy the handoff prompt to the clipboard instead of asking.
-    #[arg(long, conflicts_with = "no_handoff")]
     pub clipboard: bool,
-
     /// Do not offer the handoff prompt at the end of the run.
-    #[arg(long)]
     pub no_handoff: bool,
 }
 
+impl clap::Args for InitRequest {
+    fn augment_args(cmd: clap::Command) -> clap::Command {
+        crate::commands::init::schema::augment_args(cmd)
+    }
+    fn augment_args_for_update(cmd: clap::Command) -> clap::Command {
+        crate::commands::init::schema::augment_args(cmd)
+    }
+}
+
+impl clap::FromArgMatches for InitRequest {
+    fn from_arg_matches(matches: &clap::ArgMatches) -> Result<Self, clap::Error> {
+        crate::commands::init::schema::from_arg_matches(matches)
+    }
+    fn update_from_arg_matches(&mut self, matches: &clap::ArgMatches) -> Result<(), clap::Error> {
+        *self = crate::commands::init::schema::from_arg_matches(matches)?;
+        Ok(())
+    }
+}
+
+impl clap::Args for UpdateRequest {
+    fn augment_args(cmd: clap::Command) -> clap::Command {
+        crate::commands::init::schema::augment_args(cmd)
+    }
+    fn augment_args_for_update(cmd: clap::Command) -> clap::Command {
+        crate::commands::init::schema::augment_args(cmd)
+    }
+}
+
+impl clap::FromArgMatches for UpdateRequest {
+    fn from_arg_matches(matches: &clap::ArgMatches) -> Result<Self, clap::Error> {
+        let r = crate::commands::init::schema::from_arg_matches(matches)?;
+        Ok(UpdateRequest {
+            path: r.path,
+            non_interactive: r.non_interactive,
+            interactive: r.interactive,
+            codeowners: r.codeowners,
+            no_codeowners: r.no_codeowners,
+            policy: r.policy,
+            no_policy: r.no_policy,
+            status_comment: r.status_comment,
+            no_status_comment: r.no_status_comment,
+            comment_author: r.comment_author,
+            comment_token: r.comment_token,
+            release: r.release,
+            no_release: r.no_release,
+            deploy: r.deploy,
+            no_deploy: r.no_deploy,
+            conventions: r.conventions,
+            no_conventions: r.no_conventions,
+            dry_run: r.dry_run,
+            force: r.force,
+            clipboard: r.clipboard,
+            no_handoff: r.no_handoff,
+        })
+    }
+    fn update_from_arg_matches(&mut self, matches: &clap::ArgMatches) -> Result<(), clap::Error> {
+        *self = Self::from_arg_matches(matches)?;
+        Ok(())
+    }
+}
 /// Flags accepted by `standards lock`.
 #[derive(Debug, clap::Args)]
 pub struct LockRequest {
@@ -321,6 +295,23 @@ pub struct LockRequest {
     pub dry_run: bool,
 }
 
+impl clap::Args for SyncRequest {
+    fn augment_args(cmd: clap::Command) -> clap::Command {
+        crate::commands::sync::schema::augment_args(cmd)
+    }
+    fn augment_args_for_update(cmd: clap::Command) -> clap::Command {
+        crate::commands::sync::schema::augment_args(cmd)
+    }
+}
+impl clap::FromArgMatches for SyncRequest {
+    fn from_arg_matches(matches: &clap::ArgMatches) -> Result<Self, clap::Error> {
+        crate::commands::sync::schema::from_arg_matches(matches)
+    }
+    fn update_from_arg_matches(&mut self, matches: &clap::ArgMatches) -> Result<(), clap::Error> {
+        *self = crate::commands::sync::schema::from_arg_matches(matches)?;
+        Ok(())
+    }
+}
 /// Which repository wins when an explicit name differs from the current origin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum SyncTarget {
@@ -331,19 +322,17 @@ pub enum SyncTarget {
 }
 
 /// Flags accepted by `standards sync`.
-#[derive(Debug, clap::Args)]
+#[derive(Debug, Clone)]
 pub struct SyncRequest {
     /// GitHub repository to sync labels into, as `owner/name`.
     ///
     /// When omitted, resolved from the current repository's `origin` remote.
-    #[arg(value_name = "OWNER/NAME")]
     pub repo: Option<String>,
 
     /// Show the full plan without changing any remote labels.
     ///
     /// Dry runs still read remote labels to plan updates, case corrections, and
     /// deletions. No confirmation or `--yes` is required for this read-only plan.
-    #[arg(long)]
     pub dry_run: bool,
 
     /// Also sync core manifest labels that have no `[Ailura]` marker.
@@ -351,7 +340,6 @@ pub struct SyncRequest {
     /// The default syncs marked core labels and all extensions. This flag changes
     /// only the sync selection: every non-dropped core label and extension stays
     /// protected from `--delete-unmanaged` in either mode.
-    #[arg(long)]
     pub all: bool,
 
     /// DESTRUCTIVE: permanently delete remote labels outside the managed set.
@@ -365,15 +353,12 @@ pub struct SyncRequest {
     /// `autorelease*` families are always protected; `--keep` adds patterns.
     /// Deletion is blocked when planned > max(10, remote inventory / 5), unless
     /// `--force` is passed. The threshold never applies to a dry run.
-    #[arg(long)]
     pub delete_unmanaged: bool,
 
     /// Confirm permanent deletion for scripts and other non-interactive runs.
-    #[arg(long, requires = "delete_unmanaged")]
     pub yes: bool,
 
     /// Bypass the deletion threshold; never bypasses protected patterns or confirmation.
-    #[arg(long, requires = "delete_unmanaged")]
     pub force: bool,
 
     /// Protect additional remote labels from deletion; repeatable and case-insensitive.
@@ -381,25 +366,20 @@ pub struct SyncRequest {
     /// PATTERN is an exact label name (`my-label`), a family prefix ending in `/`
     /// (`meta/`), or a trailing `*` glob (`old-*`). Matching is case-insensitive.
     /// Protected labels are excluded from deletion even with `--force`.
-    #[arg(long, value_name = "PATTERN")]
     pub keep: Vec<String>,
 
     /// Never prompt; planned deletions require `--yes` and mismatches `--target`.
-    #[arg(long, alias = "ni", conflicts_with = "interactive")]
     pub non_interactive: bool,
 
     /// Force interactive prompts when a terminal is attached.
-    #[arg(long, short = 'i', conflicts_with = "non_interactive")]
     pub interactive: bool,
 
     /// Resolve a mismatch between OWNER/NAME and the current repository's origin.
     ///
     /// `current` uses the current origin; `named` uses the explicitly named repository.
-    #[arg(long, value_enum, value_name = "current|named", requires = "repo")]
     pub target: Option<SyncTarget>,
 
     /// Print per-label origin, override, drop, case-mismatch, and operation detail.
-    #[arg(long)]
     pub verbose: bool,
 }
 

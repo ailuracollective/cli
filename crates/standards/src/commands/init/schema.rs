@@ -71,6 +71,228 @@ pub fn fields() -> Vec<Field> {
     ]
 }
 
+/// Build clap args for init/update from the canonical schema (single source of truth).
+pub fn augment_args(mut cmd: clap::Command) -> clap::Command {
+    for f in fields() {
+        match f.id {
+            // special cases
+            "path" => {
+                cmd = cmd.arg(
+                    clap::Arg::new("path")
+                        .long("path")
+                        .value_name("DIR")
+                        .default_value(".")
+                        .help(f.description)
+                        .value_parser(clap::value_parser!(std::path::PathBuf)),
+                );
+            }
+            "interactive" => {
+                cmd = cmd.arg(
+                    clap::Arg::new("non_interactive")
+                        .long("non-interactive")
+                        .visible_alias("ni")
+                        .conflicts_with("interactive")
+                        .action(clap::ArgAction::SetTrue)
+                        .help("Ask nothing; take every decision from flags."),
+                );
+                let mut a = clap::Arg::new("interactive")
+                    .long("interactive")
+                    .action(clap::ArgAction::SetTrue)
+                    .conflicts_with("non_interactive")
+                    .help(f.description);
+                if let Some(alias) = f.alias {
+                    a = a.short(alias.chars().next().unwrap());
+                }
+                cmd = cmd.arg(a);
+            }
+            "codeowners" => {
+                cmd = cmd.arg(
+                    clap::Arg::new("codeowners")
+                        .long("codeowners")
+                        .value_name("OWNERS")
+                        .value_delimiter(',')
+                        .action(clap::ArgAction::Append)
+                        .help(f.description),
+                );
+            }
+            "codeowners_enabled" => {
+                cmd = cmd.arg(
+                    clap::Arg::new("no_codeowners")
+                        .long("no-codeowners")
+                        .conflicts_with("codeowners")
+                        .action(clap::ArgAction::SetTrue)
+                        .help("Never write CODEOWNERS."),
+                );
+            }
+            "policy" => {
+                cmd = cmd.arg(
+                    clap::Arg::new("no_policy")
+                        .long("no-policy")
+                        .conflicts_with("policy")
+                        .action(clap::ArgAction::SetTrue)
+                        .help("Do not install the policy gate."),
+                );
+                cmd = cmd.arg(
+                    clap::Arg::new("policy")
+                        .long("policy")
+                        .conflicts_with("no_policy")
+                        .action(clap::ArgAction::SetTrue)
+                        .help(f.description),
+                );
+            }
+            "status_comment" => {
+                cmd = cmd.arg(
+                    clap::Arg::new("status_comment")
+                        .long("status-comment")
+                        .conflicts_with("no_status_comment")
+                        .action(clap::ArgAction::SetTrue)
+                        .help(f.description),
+                );
+                cmd = cmd.arg(
+                    clap::Arg::new("no_status_comment")
+                        .long("no-status-comment")
+                        .conflicts_with("status_comment")
+                        .action(clap::ArgAction::SetTrue)
+                        .help("Disable the pull-request status comment."),
+                );
+            }
+            "comment_author" => {
+                cmd = cmd.arg(
+                    clap::Arg::new("comment_author")
+                        .long("comment-author")
+                        .value_name("LOGIN")
+                        .help(f.description),
+                );
+            }
+            "comment_token" => {
+                cmd = cmd.arg(
+                    clap::Arg::new("comment_token")
+                        .long("comment-token")
+                        .value_name("SECRET")
+                        .help(f.description),
+                );
+            }
+            "release" => {
+                cmd = cmd.arg(
+                    clap::Arg::new("release")
+                        .long("release")
+                        .conflicts_with("no_release")
+                        .action(clap::ArgAction::SetTrue)
+                        .help(f.description),
+                );
+                cmd = cmd.arg(
+                    clap::Arg::new("no_release")
+                        .long("no-release")
+                        .conflicts_with("release")
+                        .action(clap::ArgAction::SetTrue)
+                        .help("Record that the repository does not use Release Please."),
+                );
+            }
+            "deploy" => {
+                cmd = cmd.arg(
+                    clap::Arg::new("deploy")
+                        .long("deploy")
+                        .conflicts_with("no_deploy")
+                        .action(clap::ArgAction::SetTrue)
+                        .help(f.description),
+                );
+                cmd = cmd.arg(
+                    clap::Arg::new("no_deploy")
+                        .long("no-deploy")
+                        .conflicts_with("deploy")
+                        .action(clap::ArgAction::SetTrue)
+                        .help("Record that the repository does not deploy."),
+                );
+            }
+            "conventions" => {
+                cmd = cmd.arg(
+                    clap::Arg::new("no_conventions")
+                        .long("no-conventions")
+                        .conflicts_with("conventions")
+                        .action(clap::ArgAction::SetTrue)
+                        .help("Do not copy the organization conventions."),
+                );
+                cmd = cmd.arg(
+                    clap::Arg::new("conventions")
+                        .long("conventions")
+                        .conflicts_with("no_conventions")
+                        .action(clap::ArgAction::SetTrue)
+                        .help(f.description),
+                );
+            }
+            "dry_run" => {
+                cmd = cmd.arg(
+                    clap::Arg::new("dry_run")
+                        .long("dry-run")
+                        .action(clap::ArgAction::SetTrue)
+                        .help(f.description),
+                );
+            }
+            "force" => {
+                cmd = cmd.arg(
+                    clap::Arg::new("force")
+                        .long("force")
+                        .action(clap::ArgAction::SetTrue)
+                        .help(f.description),
+                );
+            }
+            "clipboard" => {
+                cmd = cmd.arg(
+                    clap::Arg::new("clipboard")
+                        .long("clipboard")
+                        .conflicts_with("no_handoff")
+                        .action(clap::ArgAction::SetTrue)
+                        .help(f.description),
+                );
+            }
+            "handoff" => {
+                cmd = cmd.arg(
+                    clap::Arg::new("no_handoff")
+                        .long("no-handoff")
+                        .action(clap::ArgAction::SetTrue)
+                        .help("Do not offer the handoff prompt at the end of the run."),
+                );
+            }
+            _ => {}
+        }
+    }
+    cmd
+}
+
+pub fn from_arg_matches(
+    matches: &clap::ArgMatches,
+) -> clap::error::Result<crate::cli::InitRequest> {
+    Ok(crate::cli::InitRequest {
+        path: matches
+            .get_one::<std::path::PathBuf>("path")
+            .cloned()
+            .unwrap_or_else(|| ".".into()),
+        non_interactive: matches.get_flag("non_interactive"),
+        interactive: matches.get_flag("interactive"),
+        codeowners: matches
+            .get_many::<String>("codeowners")
+            .map(|v| v.cloned().collect())
+            .unwrap_or_default(),
+        no_codeowners: matches.get_flag("no_codeowners"),
+        policy: matches.get_flag("policy"),
+        no_policy: matches.get_flag("no_policy"),
+        status_comment: matches.get_flag("status_comment"),
+        no_status_comment: matches.get_flag("no_status_comment"),
+        comment_author: matches.get_one::<String>("comment_author").cloned(),
+        comment_token: matches.get_one::<String>("comment_token").cloned(),
+        release: matches.get_flag("release"),
+        no_release: matches.get_flag("no_release"),
+        deploy: matches.get_flag("deploy"),
+        no_deploy: matches.get_flag("no_deploy"),
+        conventions: matches.get_flag("conventions"),
+        no_conventions: matches.get_flag("no_conventions"),
+        dry_run: matches.get_flag("dry_run"),
+        force: matches.get_flag("force"),
+        clipboard: matches.get_flag("clipboard"),
+        no_handoff: matches.get_flag("no_handoff"),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,7 +307,6 @@ mod tests {
         let canonical_refs: Vec<&str> = canonical.iter().map(|s| s.as_str()).collect();
         for f in fields() {
             if let Some(alias) = f.alias {
-                // `i` is reserved for interactive (owned). Any other reserved alias is a bug.
                 if alias == "i" && f.id == "interactive" {
                     continue;
                 }

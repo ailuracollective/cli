@@ -13,7 +13,7 @@ mod confirm;
 mod execute;
 mod plan;
 mod report;
-mod schema;
+pub(crate) mod schema;
 mod target;
 
 use execute::{GhLabelRemote, SyncExecution, execute_remote_sync};
