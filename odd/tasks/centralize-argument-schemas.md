@@ -19,10 +19,10 @@ S4. Constraints: respect global contract #5 and CONTRACT.yml. No unagreed domain
 |---|---|---|---|---|
 | T1 | S1,S2,S4 | inline | 796ff84 | Add core args module: Field builder, value provenance, resolution pipeline, reserved alias registry, collision validation. |
 | T2 | S1,S3,S4 | inline | 27dfb9f | Add inquire adapter in core, trait based fakable prompts, TTY auto, interactive switches, cancellation. |
-| T3 | S1,S3,S4 | inline | 19f0983,eb1c436,f90df77 | Migrate standards init to schema driven fields; absence versus false; precedence. |
-| T4 | S1,S3,S4 | inline | 19f0983,f90df77 | Migrate standards sync decisions to schema driven resolution. |
-| T5 | S2,S3,S4 | inline | 796ff84,19f0983,f90df77 | Add justified aliases, reserve short flags, visible and hidden help, collision tests. |
-| T6 | S3,S4 | inline | 19f0983,eb1c436,f90df77 | Tests for alias, precedence, validation, cancellation, secret handling, no TTY. |
+| T3 | S1,S3,S4 | inline | 19f0983,eb1c436,f90df77,e51ff44 | Migrate standards init to schema driven fields; absence versus false; precedence. |
+| T4 | S1,S3,S4 | inline | 19f0983,f90df77,e51ff44 | Migrate standards sync decisions to schema driven resolution. |
+| T5 | S2,S3,S4 | inline | 796ff84,19f0983,f90df77,e51ff44 | Add justified aliases, reserve short flags, visible and hidden help, collision tests. |
+| T6 | S3,S4 | inline | 19f0983,eb1c436,f90df77,e51ff44 | Tests for alias, precedence, validation, cancellation, secret handling, no TTY. |
 
 ## Log
 
@@ -31,3 +31,4 @@ S4. Constraints: respect global contract #5 and CONTRACT.yml. No unagreed domain
 - L3: Delivery choice (no human asked): feature-branch-chain recorded for PR delivery.
 - L4: Continued: added precedence resolver in core, wired boolean fold, added tests for precedence/cancellation/no-TTY/alias/secret-field/conflicts. Remaining gap: full clap-from-schema generation and generic env wiring where applicable.
 - L5: Added canonical init/sync field schema registries (source-of-truth lists) with collision tests. Remaining gap: clap arg generation fully derived from schema + env wiring uniform across all commands.
+- L6: Migrated init/update/sync clap Args/FromArgMatches to schema-owned augment/from_arg_matches (single source for flag surface/aliases/conflicts/help). All workspace tests green.
