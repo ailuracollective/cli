@@ -5,6 +5,10 @@ use std::ffi::OsString;
 use std::io::Write;
 use std::process::ExitCode;
 
+pub use args::{
+    AliasError, Field, FieldError, FieldType, Provenance, RESERVED_SHORT, ResolvedValue,
+    is_combined_short, resolve_boolean, validate_alias,
+};
 pub use command::{
     Command, CommandContext, CommandError, CommandMetadata, CommandResult, Group,
     RegistrationError, Registry,
@@ -51,3 +55,5 @@ pub fn builtin_registry() -> Result<Registry, RegistrationError> {
     registry.register(commands::greet::Greet)?;
     Ok(registry)
 }
+
+pub mod args;
