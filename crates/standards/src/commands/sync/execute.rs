@@ -1,6 +1,6 @@
-use std::io::Write;
 
 use crate::Error;
+use crate::RunContext;
 use crate::cli::SyncRequest;
 use crate::standard::labels::{self, DeleteReport, Label, SyncReport};
 
@@ -52,12 +52,13 @@ pub(super) struct SyncExecution<'a> {
     pub(super) selected: &'a [Label],
     pub(super) request: &'a SyncRequest,
     pub(super) interactive: bool,
+    pub(super) format: ailura_core::OutputFormat,
 }
 
 pub(super) fn execute_remote_sync(
     remote_operations: &mut impl LabelRemote,
     execution: SyncExecution<'_>,
-    stdout: &mut impl Write,
+    ctx: &mut RunContext<'_>,
     confirm: &mut impl FnMut(usize, &str) -> Result<bool, Error>,
 ) -> Result<(), Error> {
     let SyncExecution {
@@ -68,6 +69,7 @@ pub(super) fn execute_remote_sync(
         selected,
         request,
         interactive,
+        format,
     } = execution;
 
     // All executions read the remote once. Besides enabling case-safe updates,
@@ -75,7 +77,11 @@ pub(super) fn execute_remote_sync(
     let remote = match remote_operations.list(repo) {
         Ok(remote) => remote,
         Err(err) => {
-            writeln!(stdout, "summary: 0 synced, 0 deleted, 1 failed")?;
+            if format == ailura_core::OutputFormat::Json {
+                // error will be rendered by runtime
+            } else {
+                writeln!(ctx.stderr, "summary: 0 synced, 0 deleted, 1 failed")?;
+            }
             return Err(err);
         }
     };
@@ -86,7 +92,7 @@ pub(super) fn execute_remote_sync(
 
     if request.dry_run {
         print_plan(
-            stdout,
+            ctx.stderr,
             PlanView {
                 core,
                 local,
@@ -100,7 +106,7 @@ pub(super) fn execute_remote_sync(
         )?;
         if threshold_exceeded {
             writeln!(
-                stdout,
+                ctx.stderr,
                 "warning: deletion threshold would block real deletion without --force: {} planned deletion(s) exceed the limit of {} for {} remote label(s)",
                 deletions.planned.len(),
                 labels::deletion_limit(remote.len()),
@@ -121,12 +127,30 @@ pub(super) fn execute_remote_sync(
         } else {
             0
         };
-        writeln!(
-            stdout,
-            "dry-run summary: {} to sync ({creates} create, {updates} update), {delete_count} to delete, 0 failed",
-            selected.len()
-        )?;
-        writeln!(stdout, "dry run: no remote labels changed")?;
+        if format == ailura_core::OutputFormat::Json {
+            let out = serde_json::json!({
+                "command": "sync",
+                "repository": repo,
+                "dry_run": true,
+                "selected": selected.len(),
+                "create": creates,
+                "update": updates,
+                "delete": delete_count,
+                "failed": 0,
+            });
+            writeln!(
+                ctx.stdout,
+                "{}",
+                serde_json::to_string(&out).map_err(|e| Error::Remote(e.to_string()))?
+            )?;
+        } else {
+            writeln!(
+                ctx.stdout,
+                "dry-run summary: {} to sync ({creates} create, {updates} update), {delete_count} to delete, 0 failed",
+                selected.len()
+            )?;
+            writeln!(ctx.stdout, "dry run: no remote labels changed")?;
+        }
         return Ok(());
     }
 
@@ -141,14 +165,26 @@ pub(super) fn execute_remote_sync(
     if confirmation_policy(request, interactive, deletions.planned.len())?
         && !confirm(deletions.planned.len(), repo)?
     {
-        writeln!(stdout, "deletion cancelled; no remote labels were changed")?;
-        writeln!(stdout, "summary: 0 synced, 0 deleted, 0 failed")?;
+        if format == ailura_core::OutputFormat::Json {
+            let out = serde_json::json!({"command":"sync","repository":repo,"cancelled":true,"synced":0,"deleted":0,"failed":0});
+            writeln!(
+                ctx.stdout,
+                "{}",
+                serde_json::to_string(&out).map_err(|e| Error::Remote(e.to_string()))?
+            )?;
+        } else {
+            writeln!(
+                ctx.stdout,
+                "deletion cancelled; no remote labels were changed"
+            )?;
+            writeln!(ctx.stdout, "summary: 0 synced, 0 deleted, 0 failed")?;
+        }
         return Ok(());
     }
 
     if request.verbose {
         print_plan(
-            stdout,
+            ctx.stderr,
             PlanView {
                 core,
                 local,
@@ -163,7 +199,7 @@ pub(super) fn execute_remote_sync(
     }
 
     let synced = remote_operations.sync(repo, selected, &remote);
-    print_sync_details(stdout, &synced, request.verbose)?;
+    print_sync_details(ctx.stderr, &synced, request.verbose)?;
 
     let deleted = if request.delete_unmanaged
         && !deletions.planned.is_empty()
@@ -176,11 +212,11 @@ pub(super) fn execute_remote_sync(
         // external changes are outside this snapshot's consistency guarantee.
         let report =
             remote_operations.delete_unmanaged(repo, managed, &remote, &request.keep, false);
-        print_delete_details(stdout, &report, request.verbose)?;
+        print_delete_details(ctx.stderr, &report, request.verbose)?;
         report
     } else {
         if request.delete_unmanaged && synced.systemic_failure() {
-            writeln!(stdout, "deletion skipped after systemic sync failure")?;
+            writeln!(ctx.stdout, "deletion skipped after systemic sync failure")?;
         }
         DeleteReport::default()
     };
@@ -188,12 +224,30 @@ pub(super) fn execute_remote_sync(
     let created = count_actions(&synced, labels::SyncAction::Created);
     let updated = count_actions(&synced, labels::SyncAction::Updated);
     let failed = synced.failed.len() + deleted.failed.len();
-    writeln!(
-        stdout,
-        "summary: {} synced ({created} created, {updated} updated), {} deleted, {failed} failed",
-        synced.synced.len(),
-        deleted.deleted.len()
-    )?;
+    if format == ailura_core::OutputFormat::Json {
+        let out = serde_json::json!({
+            "command":"sync",
+            "repository":repo,
+            "dry_run":false,
+            "synced": synced.synced.len(),
+            "created": created,
+            "updated": updated,
+            "deleted": deleted.deleted.len(),
+            "failed": failed,
+        });
+        writeln!(
+            ctx.stdout,
+            "{}",
+            serde_json::to_string(&out).map_err(|e| Error::Remote(e.to_string()))?
+        )?;
+    } else {
+        writeln!(
+            ctx.stdout,
+            "summary: {} synced ({created} created, {updated} updated), {} deleted, {failed} failed",
+            synced.synced.len(),
+            deleted.deleted.len()
+        )?;
+    }
 
     if failed > 0 {
         return Err(Error::LabelOperationsFailed { count: failed });
@@ -289,6 +343,13 @@ mod tests {
         let managed = core.clone();
         let selected = core.clone();
         let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        let mut ctx = crate::RunContext {
+            stdout: &mut stdout,
+            stderr: &mut stderr,
+            format: ailura_core::OutputFormat::Human,
+            verbose: false,
+        };
         let mut confirmations = 0;
         let result = execute_remote_sync(
             remote,
@@ -300,18 +361,18 @@ mod tests {
                 selected: &selected,
                 request,
                 interactive,
+                format: ailura_core::OutputFormat::Human,
             },
-            &mut stdout,
+            &mut ctx,
             &mut |_, _| {
                 confirmations += 1;
                 Ok(confirmed)
             },
         );
-        (
-            result,
-            String::from_utf8(stdout).expect("UTF-8 output"),
-            confirmations,
-        )
+        let stdout = String::from_utf8(stdout).expect("UTF-8 output");
+        let stderr = String::from_utf8(stderr).expect("UTF-8 output");
+        // Return combined output for test convenience (tests check text presence).
+        (result, format!("{stderr}{stdout}"), confirmations)
     }
 
     #[test]

@@ -31,7 +31,7 @@ pub(super) enum Delivery {
 pub(crate) fn emit_common(
     snapshot: &Snapshot,
     request: &crate::standard::engine::CommonRequest,
-    stdout: &mut impl Write,
+    ctx: &mut crate::RunContext<'_>,
 ) -> Result<(), Error> {
     let delivery = match decided_by_flags_common(request) {
         Some(delivery) => delivery,
@@ -44,7 +44,7 @@ pub(crate) fn emit_common(
     }
 
     if !snapshot.exists(HANDOFF) {
-        let _ = writeln!(stdout, "{MISSING}");
+        let _ = writeln!(ctx.stderr, "{MISSING}");
         return Ok(());
     }
 
@@ -53,16 +53,24 @@ pub(crate) fn emit_common(
     if delivery == Delivery::Clipboard {
         match copy_with(&text, writers()) {
             Ok(()) => {
-                let _ = writeln!(stdout, "handoff prompt copied to the clipboard");
+                let _ = writeln!(ctx.stderr, "handoff prompt copied to the clipboard");
                 return Ok(());
             }
             Err(tried) => {
-                let _ = writeln!(stdout, "no clipboard writer ({tried}); the prompt follows");
+                let _ = writeln!(
+                    ctx.stderr,
+                    "no clipboard writer ({tried}); the prompt follows"
+                );
             }
         }
     }
 
-    let _ = write!(stdout, "\n{text}");
+    // Prompt content is human-facing; in JSON mode keep stdout as a single JSON result.
+    if ctx.format == ailura_core::OutputFormat::Json {
+        let _ = writeln!(ctx.stderr, "handoff prompt available at {HANDOFF}");
+    } else {
+        let _ = write!(ctx.stdout, "\n{text}");
+    }
     Ok(())
 }
 
@@ -258,8 +266,15 @@ mod tests {
     fn prints_the_handoff_prompt_of_the_pinned_revision() {
         let (_temp, snapshot) = snapshot_with_handoff("# Finish the adoption\n");
         let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        let mut ctx = crate::RunContext {
+            stdout: &mut stdout,
+            stderr: &mut stderr,
+            format: ailura_core::OutputFormat::Human,
+            verbose: false,
+        };
 
-        emit_common(&snapshot, &CommonRequest::from(&request()), &mut stdout).expect("emit");
+        emit_common(&snapshot, &CommonRequest::from(&request()), &mut ctx).expect("emit");
 
         assert_eq!(
             String::from_utf8(stdout).unwrap(),
@@ -272,10 +287,17 @@ mod tests {
         let temp = TempDir::new();
         let snapshot = Snapshot::new("acme/standards@v0.1.0", temp.path().to_path_buf());
         let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        let mut ctx = crate::RunContext {
+            stdout: &mut stdout,
+            stderr: &mut stderr,
+            format: ailura_core::OutputFormat::Human,
+            verbose: false,
+        };
 
-        emit_common(&snapshot, &CommonRequest::from(&request()), &mut stdout).expect("emit");
+        emit_common(&snapshot, &CommonRequest::from(&request()), &mut ctx).expect("emit");
 
-        let text = String::from_utf8(stdout).unwrap();
+        let text = String::from_utf8(stderr).unwrap();
         assert!(text.contains("no handoff prompt"), "{text}");
     }
 
@@ -286,7 +308,14 @@ mod tests {
         request.no_handoff = true;
         let mut stdout = Vec::new();
 
-        emit_common(&snapshot, &CommonRequest::from(&request), &mut stdout).expect("emit");
+        let mut stderr = Vec::new();
+        let mut ctx = crate::RunContext {
+            stdout: &mut stdout,
+            stderr: &mut stderr,
+            format: ailura_core::OutputFormat::Human,
+            verbose: false,
+        };
+        emit_common(&snapshot, &CommonRequest::from(&request), &mut ctx).expect("emit");
 
         assert!(stdout.is_empty());
     }

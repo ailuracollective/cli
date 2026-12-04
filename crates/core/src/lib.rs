@@ -1,5 +1,6 @@
 pub mod command;
 pub mod commands;
+pub mod output;
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -13,6 +14,7 @@ pub use command::{
     Command, CommandContext, CommandError, CommandMetadata, CommandResult, Group,
     RegistrationError, Registry,
 };
+pub use output::{ErrorBody, ErrorEnvelope, OutputFormat, RenderOutput};
 pub use prompt::{InquirePrompter, InteractionMode, PromptError, Prompter, is_tty, resolve_mode};
 
 /// Entry point shared by every binary in `crates/cli`.

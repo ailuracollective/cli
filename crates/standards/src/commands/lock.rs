@@ -1,6 +1,8 @@
-use std::io::Write;
+
+use serde::Serialize;
 
 use crate::Error;
+use crate::RunContext;
 use crate::cli::{LockRequest, Standards};
 use crate::standard::labels;
 use crate::standard::lockfile::{self, LockSource, Lockfile};
@@ -10,7 +12,20 @@ use crate::version::resolve;
 use crate::version::source::Source;
 use crate::version::store::Store;
 
-pub fn run(group: &Standards, request: &LockRequest, stdout: &mut impl Write) -> Result<(), Error> {
+#[derive(Debug, Clone, Serialize)]
+pub struct LockOutput {
+    pub command: &'static str,
+    pub path: String,
+    pub dry_run: bool,
+    pub written: bool,
+    pub pending: Vec<String>,
+}
+
+pub fn run(
+    group: &Standards,
+    request: &LockRequest,
+    ctx: &mut RunContext<'_>,
+) -> Result<(), Error> {
     let root = &request.path;
     let Some(loaded) = Manifest::load(root)? else {
         return Err(Error::Config {
@@ -36,7 +51,6 @@ pub fn run(group: &Standards, request: &LockRequest, stdout: &mut impl Write) ->
 
     let resolved = resolve::resolve(&repo, &source, &transport, &store)?;
 
-    // Compose labels to detect collisions/pending issues.
     let core = labels::load_canonical_labels(&resolved.snapshot)?;
     let mut local = overrides::load(root)?.config;
     let existing_labels_path = root.join(".github/labels.yml");
@@ -68,7 +82,6 @@ pub fn run(group: &Standards, request: &LockRequest, stdout: &mut impl Write) ->
     let mut pending: Vec<String> = Vec::new();
     pending.extend(collisions.iter().map(|c| format!("label-collision: {c}")));
 
-    // Required local artifacts must be present.
     let legacy_config = crate::standard::config::Config::load(root)?;
     let adoption = crate::standard::adoption::Adoption::from_config(&legacy_config, &repo);
     for artifact in crate::standard::catalog::ARTIFACTS {
@@ -116,27 +129,39 @@ pub fn run(group: &Standards, request: &LockRequest, stdout: &mut impl Write) ->
             m
         },
         source: LockSource {
-            version: resolved_version.clone(),
+            version: resolved_version,
             revision: resolved.commit.clone(),
         },
     };
 
-    if !pending.is_empty() {
-        for issue in &pending {
-            let _ = writeln!(stdout, "pending: {issue}");
+    let mut written = false;
+    if !request.dry_run {
+        lock.save(root)?;
+        written = true;
+    }
+
+    let out = LockOutput {
+        command: "lock",
+        path: root.display().to_string(),
+        dry_run: request.dry_run,
+        written,
+        pending: pending.clone(),
+    };
+    if ctx.format == ailura_core::OutputFormat::Json {
+        writeln!(
+            ctx.stdout,
+            "{}",
+            serde_json::to_string(&out).map_err(|e| Error::Remote(e.to_string()))?
+        )?;
+    } else {
+        if out.dry_run {
+            writeln!(ctx.stdout, "dry-run: lock evaluated for {}", out.path)?;
+        } else {
+            writeln!(ctx.stdout, "locked standards in {}", out.path)?;
         }
-        return Err(Error::Remote(format!(
-            "adoption has unresolved pending adaptations; lock not finalized: {}",
-            pending.join("; ")
-        )));
+        for p in &out.pending {
+            writeln!(ctx.stderr, "warning: {p}")?;
+        }
     }
-
-    if request.dry_run {
-        writeln!(stdout, "dry run: would write {}", lockfile::PATH)?;
-        return Ok(());
-    }
-
-    lock.save(root)?;
-    writeln!(stdout, "wrote {}", lockfile::PATH)?;
     Ok(())
 }

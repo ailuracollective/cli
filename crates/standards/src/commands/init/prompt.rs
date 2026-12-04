@@ -120,7 +120,10 @@ pub(crate) fn ask_common(
 }
 
 /// Shows the conflicting files and asks whether to overwrite them.
-pub(crate) fn confirm_overwrite(plan: &Plan, stdout: &mut impl Write) -> Result<bool, Error> {
+pub(crate) fn confirm_overwrite(
+    plan: &Plan,
+    stdout: &mut (impl Write + ?Sized),
+) -> Result<bool, Error> {
     let conflicts = plan.conflicts();
     let _ = writeln!(
         stdout,

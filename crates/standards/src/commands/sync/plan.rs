@@ -14,7 +14,10 @@ pub(super) struct PlanView<'a> {
     pub(super) dry_run: bool,
 }
 
-pub(super) fn print_plan(stdout: &mut impl Write, plan: PlanView<'_>) -> Result<(), Error> {
+pub(super) fn print_plan(
+    stdout: &mut (impl Write + ?Sized),
+    plan: PlanView<'_>,
+) -> Result<(), Error> {
     let PlanView {
         core,
         local,

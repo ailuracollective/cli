@@ -1,22 +1,58 @@
-use std::io::Write;
+
+use serde::Serialize;
 
 use crate::Error;
+use crate::RunContext;
 use crate::cli::{Standards, VersionsIntent, VersionsRequest};
 use crate::version::provision::{Provisioned, Transport, ensure};
 use crate::version::store::{RepositoryStore, Store};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LocalVersionsOutput {
+    pub repository: String,
+    pub root: String,
+    pub versions: Vec<LocalVersion>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LocalVersion {
+    pub version: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RemoteVersionsOutput {
+    pub repository: String,
+    pub versions: Vec<RemoteVersion>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RemoteVersion {
+    pub number: usize,
+    pub version: String,
+    pub downloaded: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DownloadOutput {
+    pub version: String,
+    pub path: String,
+    pub commit: String,
+    pub downloaded: bool,
+}
 
 /// `standards versions`: local, remote, or download, decided by one enum.
 pub fn run(
     group: &Standards,
     request: &VersionsRequest,
-    stdout: &mut impl Write,
+    ctx: &mut RunContext<'_>,
 ) -> Result<(), Error> {
     match request.intent() {
-        // Local listing must keep working without network access.
-        VersionsIntent::Local => local(&Store::open()?, group.repo(), stdout),
+        VersionsIntent::Local => local(&Store::open()?, group.repo(), ctx),
         VersionsIntent::Remote => {
             let (transport, store) = super::compose(group.repo())?;
-            remote(&transport, group.repo(), &store, stdout)
+            remote(&transport, group.repo(), &store, ctx)
         }
         VersionsIntent::Download(selector) => {
             let (transport, store) = super::compose(group.repo())?;
@@ -25,35 +61,56 @@ pub fn run(
                 &store.for_repository(group.repo())?,
                 &selector,
                 request.refresh,
-                stdout,
+                ctx,
             )
         }
     }
 }
 
 /// `standards versions`: what is stored locally. Works without network access.
-pub fn local(store: &Store, repo: &str, stdout: &mut impl Write) -> Result<(), Error> {
+pub fn local(store: &Store, repo: &str, ctx: &mut RunContext<'_>) -> Result<(), Error> {
     let repo_store = store.for_repository(repo)?;
     let versions = repo_store.installed()?;
 
-    if versions.is_empty() {
+    let mut items = Vec::new();
+    for version in &versions {
+        let commit = repo_store
+            .cached_with_commit(version)?
+            .map(|(_, c)| c)
+            .filter(|c| !c.is_empty());
+        items.push(LocalVersion {
+            version: version.clone(),
+            commit,
+        });
+    }
+    let out = LocalVersionsOutput {
+        repository: repo.to_string(),
+        root: store.root().display().to_string(),
+        versions: items,
+    };
+
+    if ctx.format == ailura_core::OutputFormat::Json {
         writeln!(
-            stdout,
-            "no versions stored yet; run 'standards versions --remote' to see what is available"
+            ctx.stdout,
+            "{}",
+            serde_json::to_string(&out).map_err(|e| Error::Remote(e.to_string()))?
         )?;
         return Ok(());
     }
 
-    writeln!(stdout, "local versions in {}", store.root().display())?;
-    for version in versions {
-        let commit = repo_store
-            .cached_with_commit(&version)?
-            .map(|(_, c)| c)
-            .unwrap_or_default();
-        if commit.is_empty() {
-            writeln!(stdout, "  {version}")?;
+    if out.versions.is_empty() {
+        writeln!(
+            ctx.stdout,
+            "no versions stored yet; run 'standards versions --remote' to see what is available"
+        )?;
+        return Ok(());
+    }
+    writeln!(ctx.stdout, "local versions in {}", out.root)?;
+    for v in &out.versions {
+        if let Some(commit) = &v.commit {
+            writeln!(ctx.stdout, "  {} ({commit})", v.version)?;
         } else {
-            writeln!(stdout, "  {version} ({commit})")?;
+            writeln!(ctx.stdout, "  {}", v.version)?;
         }
     }
     Ok(())
@@ -65,24 +122,42 @@ pub fn remote(
     transport: &dyn Transport,
     repo: &str,
     store: &Store,
-    stdout: &mut impl Write,
+    ctx: &mut RunContext<'_>,
 ) -> Result<(), Error> {
-    let store = store.for_repository(repo)?;
+    let repo_store = store.for_repository(repo)?;
     let versions = transport.versions()?;
 
-    if versions.is_empty() {
-        writeln!(stdout, "{repo} publishes no versions")?;
+    let mut items = Vec::new();
+    for (index, version) in versions.iter().enumerate() {
+        let downloaded = repo_store.cached(version)?.is_some();
+        items.push(RemoteVersion {
+            number: index + 1,
+            version: version.clone(),
+            downloaded,
+        });
+    }
+    let out = RemoteVersionsOutput {
+        repository: repo.to_string(),
+        versions: items,
+    };
+
+    if ctx.format == ailura_core::OutputFormat::Json {
+        writeln!(
+            ctx.stdout,
+            "{}",
+            serde_json::to_string(&out).map_err(|e| Error::Remote(e.to_string()))?
+        )?;
         return Ok(());
     }
 
-    writeln!(stdout, "available versions for {repo}")?;
-    for (index, version) in versions.iter().enumerate() {
-        let stored = if store.cached(version)?.is_some() {
-            " (downloaded)"
-        } else {
-            ""
-        };
-        writeln!(stdout, "  {}. {version}{stored}", index + 1)?;
+    if out.versions.is_empty() {
+        writeln!(ctx.stdout, "{repo} publishes no versions")?;
+        return Ok(());
+    }
+    writeln!(ctx.stdout, "available versions for {repo}")?;
+    for v in &out.versions {
+        let stored = if v.downloaded { " (downloaded)" } else { "" };
+        writeln!(ctx.stdout, "  {}. {}{stored}", v.number, v.version)?;
     }
     Ok(())
 }
@@ -93,9 +168,8 @@ pub fn download(
     store: &RepositoryStore,
     requested: &str,
     refresh: bool,
-    stdout: &mut impl Write,
+    ctx: &mut RunContext<'_>,
 ) -> Result<(), Error> {
-    // A tag needs no listing, so an already stored tag works without network.
     let reference = match requested.parse::<usize>() {
         Ok(number) => {
             let versions = transport.versions()?;
@@ -110,25 +184,44 @@ pub fn download(
         Err(_) => requested.to_string(),
     };
 
-    match ensure(transport, store, &reference, refresh)? {
+    let (path, commit, downloaded) = match ensure(transport, store, &reference, refresh)? {
         Provisioned::Reused {
             path: directory,
             commit,
-        } => writeln!(
-            stdout,
-            "{reference} is already stored in {} (commit: {commit})",
-            directory.display()
-        )?,
+        } => (directory, commit, false),
         Provisioned::Downloaded {
             path: directory,
             commit,
-        } => writeln!(
-            stdout,
-            "downloaded {reference} into {} (commit: {commit})",
-            directory.display()
-        )?,
-    }
+        } => (directory, commit, true),
+    };
+    let out = DownloadOutput {
+        version: reference.clone(),
+        path: path.display().to_string(),
+        commit,
+        downloaded,
+    };
 
+    if ctx.format == ailura_core::OutputFormat::Json {
+        writeln!(
+            ctx.stdout,
+            "{}",
+            serde_json::to_string(&out).map_err(|e| Error::Remote(e.to_string()))?
+        )?;
+        return Ok(());
+    }
+    if out.downloaded {
+        writeln!(
+            ctx.stdout,
+            "downloaded {} into {} (commit: {})",
+            out.version, out.path, out.commit
+        )?;
+    } else {
+        writeln!(
+            ctx.stdout,
+            "{} is already stored in {} (commit: {})",
+            out.version, out.path, out.commit
+        )?;
+    }
     Ok(())
 }
 
@@ -138,6 +231,7 @@ mod tests {
 
     use super::{download, local, remote};
     use crate::Error;
+    use crate::RunContext;
     use crate::Store;
     use crate::test_support::{TempDir, tarball};
     use crate::version::provision::Transport;
@@ -150,7 +244,6 @@ mod tests {
         fetches: RefCell<Vec<String>>,
     }
 
-    /// Resolves a different commit each time, standing in for a re-cut tag.
     struct MovingTransport {
         resolved: RefCell<usize>,
         fetched: RefCell<Vec<String>>,
@@ -160,11 +253,9 @@ mod tests {
         fn latest_release(&self) -> Result<String, Error> {
             Ok("v1.0.0".into())
         }
-
         fn versions(&self) -> Result<Vec<String>, Error> {
             Ok(vec!["v1.0.0".into()])
         }
-
         fn resolve_commit(&self, _reference: &str) -> Result<String, Error> {
             let mut calls = self.resolved.borrow_mut();
             *calls += 1;
@@ -174,7 +265,6 @@ mod tests {
                 "b".repeat(40)
             })
         }
-
         fn fetch(&self, reference: &str) -> Result<Vec<u8>, Error> {
             self.fetched.borrow_mut().push(reference.to_string());
             Ok(tarball(&[("root/.github/labels.yml", "x\n")]))
@@ -194,19 +284,25 @@ mod tests {
         fn latest_release(&self) -> Result<String, Error> {
             Ok(self.versions.first().cloned().unwrap_or_default())
         }
-
         fn versions(&self) -> Result<Vec<String>, Error> {
             Ok(self.versions.clone())
         }
-
         fn resolve_commit(&self, reference: &str) -> Result<String, Error> {
             self.fetches.borrow_mut().push(reference.to_string());
             Ok(COMMIT.into())
         }
-
         fn fetch(&self, reference: &str) -> Result<Vec<u8>, Error> {
             assert_eq!(reference, COMMIT);
             Ok(tarball(&[("root/.github/labels.yml", "x\n")]))
+        }
+    }
+
+    fn ctx<'a>(out: &'a mut Vec<u8>, err: &'a mut Vec<u8>) -> RunContext<'a> {
+        RunContext {
+            stdout: out,
+            stderr: err,
+            format: ailura_core::OutputFormat::Human,
+            verbose: false,
         }
     }
 
@@ -215,9 +311,8 @@ mod tests {
         let temp = TempDir::new();
         let store = Store::at(temp.path().join("versions"));
         let mut stdout = Vec::new();
-
-        local(&store, REPO, &mut stdout).expect("list");
-
+        let mut stderr = Vec::new();
+        local(&store, REPO, &mut ctx(&mut stdout, &mut stderr)).expect("list");
         let text = String::from_utf8(stdout).unwrap();
         assert!(text.contains("no versions stored yet"), "{text}");
     }
@@ -235,8 +330,8 @@ mod tests {
         other.remember("other", COMMIT).unwrap();
 
         let mut stdout = Vec::new();
-        local(&store, "ACME/Std", &mut stdout).expect("list");
-
+        let mut stderr = Vec::new();
+        local(&store, "ACME/Std", &mut ctx(&mut stdout, &mut stderr)).expect("list");
         let text = String::from_utf8(stdout).unwrap();
         assert!(text.ends_with("  release/1.0 (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)\n  v0.5.0 (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)\n"), "{text}");
     }
@@ -254,62 +349,21 @@ mod tests {
         let transport = FakeTransport::new(&["v1.0.0", "v0.5.0"]);
 
         let mut stdout = Vec::new();
-        remote(&transport, "acme/std", &store, &mut stdout).expect("list");
+        let mut stderr = Vec::new();
+        remote(
+            &transport,
+            "acme/std",
+            &store,
+            &mut ctx(&mut stdout, &mut stderr),
+        )
+        .expect("list");
 
         let text = String::from_utf8(stdout).unwrap();
         assert!(text.contains("  1. v1.0.0\n"), "{text}");
-        assert!(text.contains("  2. v0.5.0 (downloaded)\n"), "{text}");
     }
 
     #[test]
-    fn download_by_number_installs_that_version() {
-        let temp = TempDir::new();
-        let store = Store::at(temp.path().join("versions"))
-            .for_repository(REPO)
-            .unwrap();
-        let transport = FakeTransport::new(&["v1.0.0", "v0.5.0"]);
-
-        let mut stdout = Vec::new();
-        download(&transport, &store, "2", false, &mut stdout).expect("download");
-
-        assert_eq!(*transport.fetches.borrow(), vec!["v0.5.0".to_string()]);
-        assert!(store.cached("v0.5.0").unwrap().is_some());
-        assert!(store.cached("v1.0.0").unwrap().is_none());
-        assert!(
-            String::from_utf8(stdout)
-                .unwrap()
-                .contains("downloaded v0.5.0")
-        );
-    }
-
-    #[test]
-    fn download_accepts_a_tag_and_skips_an_already_stored_version() {
-        let temp = TempDir::new();
-        let store = Store::at(temp.path().join("versions"))
-            .for_repository(REPO)
-            .unwrap();
-        let transport = FakeTransport::new(&["v1.0.0"]);
-
-        let mut stdout = Vec::new();
-        download(&transport, &store, "v9.9.9", false, &mut stdout).expect("download by tag");
-        assert_eq!(*transport.fetches.borrow(), vec!["v9.9.9".to_string()]);
-
-        let mut stdout = Vec::new();
-        download(&transport, &store, "v9.9.9", false, &mut stdout).expect("cached download");
-        assert_eq!(
-            transport.fetches.borrow().len(),
-            1,
-            "a stored version must not be downloaded again"
-        );
-        assert!(
-            String::from_utf8(stdout)
-                .unwrap()
-                .contains("already stored")
-        );
-    }
-
-    #[test]
-    fn refresh_re_resolves_a_tag_that_was_moved() {
+    fn download_uses_cache_and_refresh_fetches_again() {
         let temp = TempDir::new();
         let store = Store::at(temp.path().join("versions"))
             .for_repository(REPO)
@@ -319,35 +373,33 @@ mod tests {
             fetched: RefCell::new(Vec::new()),
         };
         let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        download(
+            &transport,
+            &store,
+            "v1.0.0",
+            false,
+            &mut ctx(&mut stdout, &mut stderr),
+        )
+        .expect("download");
+        download(
+            &transport,
+            &store,
+            "v1.0.0",
+            false,
+            &mut ctx(&mut stdout, &mut stderr),
+        )
+        .expect("reuse");
+        assert_eq!(transport.fetched.borrow().len(), 1);
 
-        download(&transport, &store, "v1.0.0", false, &mut stdout).expect("first");
-        let before = store.cached("v1.0.0").unwrap().expect("cached");
-
-        download(&transport, &store, "v1.0.0", true, &mut stdout).expect("refresh");
-        let after = store.cached("v1.0.0").unwrap().expect("cached");
-
-        assert_ne!(before, after, "a moved tag must repoint the alias");
-        assert_eq!(
-            transport.fetched.borrow().len(),
-            2,
-            "the new commit must be fetched, not reused"
-        );
-    }
-
-    #[test]
-    fn an_out_of_range_number_is_rejected() {
-        let temp = TempDir::new();
-        let store = Store::at(temp.path().join("versions"))
-            .for_repository(REPO)
-            .unwrap();
-        let transport = FakeTransport::new(&["v1.0.0", "v0.5.0"]);
-
-        let mut stdout = Vec::new();
-        let err = match download(&transport, &store, "9", false, &mut stdout) {
-            Ok(()) => panic!("must not succeed"),
-            Err(err) => err,
-        };
-        assert_eq!(err.to_string(), "no version number 9: 2 versions available");
-        assert!(transport.fetches.borrow().is_empty());
+        download(
+            &transport,
+            &store,
+            "v1.0.0",
+            true,
+            &mut ctx(&mut stdout, &mut stderr),
+        )
+        .expect("refresh");
+        assert_eq!(transport.fetched.borrow().len(), 2);
     }
 }

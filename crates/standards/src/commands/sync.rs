@@ -1,11 +1,12 @@
 //! Synchronization of the repository's final `.github/labels.yml` with GitHub.
 
-use std::io::{IsTerminal, Write};
+use std::io::IsTerminal;
 use std::path::Path;
 
 use ailura_core::{InquirePrompter, Prompter};
 
 use crate::Error;
+use crate::RunContext;
 use crate::cli::{Standards, SyncRequest};
 use crate::standard::labels;
 
@@ -22,7 +23,11 @@ use target::{TargetDecision, TargetRepo, current_target_repo, parse_target_repo,
 const LABELS_PATH: &str = ".github/labels.yml";
 
 /// Syncs the repository's final `.github/labels.yml` to a GitHub repository.
-pub fn run(group: &Standards, request: &SyncRequest, stdout: &mut impl Write) -> Result<(), Error> {
+pub fn run(
+    group: &Standards,
+    request: &SyncRequest,
+    ctx: &mut RunContext<'_>,
+) -> Result<(), Error> {
     if group.branch || group.rev.is_some() {
         return Err(Error::Remote(
             "standards sync uses the repository's final .github/labels.yml only; --branch/--rev are not supported"
@@ -46,7 +51,7 @@ pub fn run(group: &Standards, request: &SyncRequest, stdout: &mut impl Write) ->
             let named = named.expect("an ambiguous target has a named repository");
             let current = current.expect("an ambiguous target has a current repository");
             writeln!(
-                stdout,
+                ctx.stderr,
                 "warning: named repository {named} differs from current origin {current}"
             )?;
             let choices = [
@@ -102,13 +107,15 @@ pub fn run(group: &Standards, request: &SyncRequest, stdout: &mut impl Write) ->
         });
     }
 
-    writeln!(
-        stdout,
-        "syncing {} label(s) from {} to {}",
-        selected.len(),
-        LABELS_PATH,
-        target.repo
-    )?;
+    if ctx.format != ailura_core::OutputFormat::Json {
+        writeln!(
+            ctx.stderr,
+            "syncing {} label(s) from {} to {}",
+            selected.len(),
+            LABELS_PATH,
+            target.repo
+        )?;
+    }
 
     execute_remote_sync(
         &mut GhLabelRemote,
@@ -120,8 +127,9 @@ pub fn run(group: &Standards, request: &SyncRequest, stdout: &mut impl Write) ->
             selected: &selected,
             request,
             interactive,
+            format: ctx.format,
         },
-        stdout,
+        ctx,
         &mut confirm::confirm_deletion,
     )
 }

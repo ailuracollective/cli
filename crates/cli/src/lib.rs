@@ -43,7 +43,7 @@ pub fn registry() -> Result<Registry, RegistrationError> {
 
 #[cfg(feature = "standards")]
 fn register_standards(registry: &mut Registry) -> Result<(), RegistrationError> {
-    use ailura_core::{CommandContext, CommandError, CommandMetadata};
+    use ailura_core::{CommandContext, CommandError, CommandMetadata, OutputFormat};
     use clap::{ArgMatches, Args, FromArgMatches};
 
     let metadata = CommandMetadata::new(
@@ -56,29 +56,37 @@ fn register_standards(registry: &mut Registry) -> Result<(), RegistrationError> 
         .arg_required_else_help(true);
 
     fn handler(matches: &ArgMatches, ctx: &mut CommandContext<'_>) -> Result<(), CommandError> {
-        struct W<'a>(&'a mut dyn std::io::Write);
-        impl std::io::Write for W<'_> {
-            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-                self.0.write(buf)
+        let group = standards::Group::from_arg_matches(matches)
+            .map_err(|err| CommandError::invalid_usage(err.to_string()))?;
+
+        // Validate output format per standards subcommand.
+        let supported: &[OutputFormat] = match &group.command {
+            standards::Subcommand::Show { .. } => {
+                &[OutputFormat::Human, OutputFormat::Json, OutputFormat::Raw]
             }
-            fn flush(&mut self) -> std::io::Result<()> {
-                self.0.flush()
-            }
+            _ => &[OutputFormat::Human, OutputFormat::Json],
+        };
+        if !supported.contains(&ctx.format) {
+            return Err(CommandError::invalid_usage(format!(
+                "output format '{}' is not supported by 'show' in this context",
+                ctx.format.as_str()
+            )));
         }
 
-        let group = standards::Group::from_arg_matches(matches)
-            .map_err(|err| CommandError::message(err.to_string()))?;
-        let mut out = W(ctx.stdout);
-        let mut err_out = W(ctx.stderr);
-        let code = standards::run(group, &mut out, &mut err_out);
-        if code == std::process::ExitCode::SUCCESS {
-            Ok(())
-        } else {
-            // standards::run already wrote the error to stderr.
-            Err(CommandError::reported())
-        }
+        let mut run_ctx = standards::RunContext {
+            stdout: ctx.stdout,
+            stderr: ctx.stderr,
+            format: ctx.format,
+            verbose: ctx.verbose,
+        };
+        standards::execute(&group, &mut run_ctx).map_err(|e| e.to_command_error())
     }
 
-    registry.register_raw(metadata, command, handler)?;
+    registry.register_raw_with_formats(
+        metadata,
+        command,
+        &[OutputFormat::Human, OutputFormat::Json, OutputFormat::Raw],
+        handler,
+    )?;
     Ok(())
 }

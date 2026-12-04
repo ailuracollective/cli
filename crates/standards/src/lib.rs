@@ -12,8 +12,8 @@ mod version;
 mod test_support;
 
 pub use cli::{
-    Command as Subcommand, DEFAULT_REPO, InitRequest, Standards as Group, SyncRequest, SyncTarget,
-    VersionsIntent, VersionsRequest,
+    Command as Subcommand, DEFAULT_REPO, InitRequest, LockRequest, Standards as Group, SyncRequest,
+    SyncTarget, UpdateRequest, VersionsIntent, VersionsRequest,
 };
 
 pub use standard::adoption::{Adoption, CodeownersMode};
@@ -118,27 +118,89 @@ pub enum Error {
     Io(#[from] std::io::Error),
 }
 
+impl Error {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Repo { .. } => "invalid_repository",
+            Self::NoRelease { .. } => "no_release",
+            Self::NoSuchVersion { .. } => "version_not_found",
+            Self::NoVersionNumber { .. } => "version_not_found",
+            Self::NoConfigHome => "config_home_not_found",
+            Self::Config { .. } => "invalid_config",
+            Self::LabelManifest { .. } => "invalid_label_manifest",
+            Self::LabelLocal { .. } => "invalid_label_config",
+            Self::LabelList { .. } => "label_list_failed",
+            Self::LabelOperationsFailed { .. } => "label_operation_failed",
+            Self::DeletionThresholdExceeded { .. } => "deletion_threshold_exceeded",
+            Self::DeleteConfirmationRequired => "confirmation_required",
+            Self::TargetMismatch { .. } => "target_mismatch",
+            Self::NoTargetRepo => "target_not_found",
+            Self::NoTerminal => "no_terminal",
+            Self::Prompt(_) => "prompt_failed",
+            Self::Owners { .. } => "invalid_owners",
+            Self::PolicyShape { .. } => "policy_shape_mismatch",
+            Self::Conflicts { .. } => "conflicts",
+            Self::Remote(_) => "remote_error",
+            Self::NotFound { .. } => "not_found",
+            Self::NotText { .. } => "not_text",
+            Self::Io(_) => "io_error",
+        }
+    }
+
+    pub fn exit_code(&self) -> u8 {
+        1
+    }
+
+    pub fn to_command_error(&self) -> ailura_core::CommandError {
+        ailura_core::CommandError::new(self.code(), self.to_string(), self.exit_code())
+    }
+}
+
 /// Entry point: one arm per user capability, nothing else.
 pub fn run(group: Standards, stdout: &mut impl Write, stderr: &mut impl Write) -> ExitCode {
-    match execute(&group, stdout) {
+    let mut ctx = RunContext {
+        stdout,
+        stderr,
+        format: ailura_core::OutputFormat::Human,
+        verbose: false,
+    };
+    match execute(&group, &mut ctx) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(err) => fail(&err, stderr),
+        Err(err) => {
+            let _ = writeln!(ctx.stderr, "error: {err}");
+            ExitCode::FAILURE
+        }
     }
 }
 
-fn execute(group: &Standards, stdout: &mut impl Write) -> Result<(), Error> {
+/// Context passed through standards command execution.
+pub struct RunContext<'a> {
+    pub stdout: &'a mut dyn Write,
+    pub stderr: &'a mut dyn Write,
+    pub format: ailura_core::OutputFormat,
+    pub verbose: bool,
+}
+
+impl<'a> RunContext<'a> {
+    pub fn json(&self) -> bool {
+        self.format == ailura_core::OutputFormat::Json
+    }
+    pub fn raw(&self) -> bool {
+        self.format == ailura_core::OutputFormat::Raw
+    }
+    pub fn human(&self) -> bool {
+        self.format == ailura_core::OutputFormat::Human
+    }
+}
+
+pub fn execute(group: &Standards, ctx: &mut RunContext<'_>) -> Result<(), Error> {
     match &group.command {
-        Command::List => commands::artifacts::list(group, stdout),
-        Command::Show { path } => commands::artifacts::show(group, path, stdout),
-        Command::Versions(request) => commands::versions::run(group, request, stdout),
-        Command::Init(request) => commands::init::run(group, request, stdout),
-        Command::Update(request) => commands::update::run(group, request, stdout),
-        Command::Lock(request) => commands::lock::run(group, request, stdout),
-        Command::Sync(request) => commands::sync::run(group, request, stdout),
+        Command::List => commands::artifacts::list(group, ctx),
+        Command::Show { path } => commands::artifacts::show(group, path, ctx),
+        Command::Versions(request) => commands::versions::run(group, request, ctx),
+        Command::Init(request) => commands::init::run(group, request, ctx),
+        Command::Update(request) => commands::update::run(group, request, ctx),
+        Command::Lock(request) => commands::lock::run(group, request, ctx),
+        Command::Sync(request) => commands::sync::run(group, request, ctx),
     }
-}
-
-fn fail(err: &Error, stderr: &mut impl Write) -> ExitCode {
-    let _ = writeln!(stderr, "error: {err}");
-    ExitCode::FAILURE
 }

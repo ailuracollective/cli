@@ -10,3 +10,5 @@ name = "ailura_core"
 [dependencies]
 clap = { workspace = true }
 inquire = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

@@ -12,7 +12,7 @@ pub(super) fn count_actions(report: &SyncReport, action: SyncAction) -> usize {
 }
 
 pub(super) fn print_sync_details(
-    stdout: &mut impl Write,
+    stdout: &mut (impl Write + ?Sized),
     report: &SyncReport,
     verbose: bool,
 ) -> Result<(), Error> {
@@ -42,7 +42,7 @@ pub(super) fn print_sync_details(
 }
 
 pub(super) fn print_delete_details(
-    stdout: &mut impl Write,
+    stdout: &mut (impl Write + ?Sized),
     report: &DeleteReport,
     verbose: bool,
 ) -> Result<(), Error> {

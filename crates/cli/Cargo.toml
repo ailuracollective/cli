@@ -13,3 +13,6 @@ standards = ["dep:standards"]
 clap = { workspace = true }
 core = { workspace = true }
 standards = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

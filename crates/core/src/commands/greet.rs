@@ -1,4 +1,9 @@
+use std::io::{self, Write};
+
+use serde::Serialize;
+
 use crate::command::{Command, CommandContext, CommandMetadata, CommandResult};
+use crate::output::RenderOutput;
 
 /// `ailura greet [--name <NAME>]`
 pub struct Greet;
@@ -10,9 +15,20 @@ pub struct GreetInput {
     pub name: String,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct GreetOutput {
+    pub message: String,
+}
+
+impl RenderOutput for GreetOutput {
+    fn render_human(&self, stdout: &mut dyn Write) -> io::Result<()> {
+        writeln!(stdout, "{}", self.message)
+    }
+}
+
 impl Command for Greet {
     type Input = GreetInput;
-    type Output = ();
+    type Output = GreetOutput;
 
     fn metadata() -> CommandMetadata {
         CommandMetadata::new("greet", "Print a greeting.")
@@ -21,9 +37,10 @@ impl Command for Greet {
     fn execute(
         &self,
         input: Self::Input,
-        ctx: &mut CommandContext<'_>,
+        _ctx: &mut CommandContext<'_>,
     ) -> CommandResult<Self::Output> {
-        writeln!(ctx.stdout, "Hello, {}!", input.name)?;
-        Ok(())
+        Ok(GreetOutput {
+            message: format!("Hello, {}!", input.name),
+        })
     }
 }

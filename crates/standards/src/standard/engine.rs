@@ -1,5 +1,4 @@
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use crate::Error;
@@ -104,13 +103,14 @@ impl From<&UpdateRequest> for CommonRequest {
 
 pub struct EngineResult {
     pub materialize: MaterializeReport,
+    pub warnings: Vec<String>,
 }
 
 pub fn run(
     group: &crate::cli::Standards,
     _mode: Mode,
     request: &CommonRequest,
-    stdout: &mut impl Write,
+    ctx: &mut crate::RunContext<'_>,
 ) -> Result<EngineResult, Error> {
     let root = &request.path;
     let mut legacy_config = Config::load(root)?;
@@ -181,9 +181,9 @@ pub fn run(
     } else if request.non_interactive || plan.conflicts().is_empty() {
         false
     } else {
-        crate::commands::init::prompt::confirm_overwrite(&plan, stdout)?
+        crate::commands::init::prompt::confirm_overwrite(&plan, ctx.stderr)?
     };
-    let report = materialize::apply(plan, overwrite, request.dry_run, stdout)?;
+    let report = materialize::apply(plan, overwrite, request.dry_run, ctx.stderr)?;
 
     let mut pending = Vec::new();
     pending.extend(label_issues);
@@ -202,15 +202,16 @@ pub fn run(
     }
 
     for issue in &pending {
-        let _ = writeln!(stdout, "warning: {issue}");
+        let _ = writeln!(ctx.stderr, "warning: {issue}");
     }
 
     if !request.dry_run {
-        crate::commands::init::handoff::emit_common(&resolved.snapshot, request, stdout)?;
+        crate::commands::init::handoff::emit_common(&resolved.snapshot, request, ctx)?;
     }
 
     Ok(EngineResult {
         materialize: report,
+        warnings: pending,
     })
 }
 

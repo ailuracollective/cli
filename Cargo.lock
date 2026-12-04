@@ -204,6 +204,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "core",
+ "serde_json",
  "standards",
 ]
 
@@ -264,6 +265,8 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "inquire",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

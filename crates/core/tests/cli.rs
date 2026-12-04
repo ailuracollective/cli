@@ -112,3 +112,52 @@ fn standards_group_is_not_registered_by_core_runtime() {
         top.stdout
     );
 }
+
+#[test]
+fn greet_json_outputs_single_document() {
+    let out = run(&["ailura", "greet", "-o", "json", "--name", "Ailura"]);
+    assert_eq!(out.code, ExitCode::SUCCESS);
+    assert_eq!(out.stderr, "");
+    let value: serde_json::Value = serde_json::from_str(&out.stdout).expect("json");
+    assert_eq!(value["message"], "Hello, Ailura!");
+    assert_eq!(out.stdout.matches('\n').count(), 1);
+}
+
+#[test]
+fn invalid_output_format_is_usage_error() {
+    let out = run(&["ailura", "greet", "-o", "yaml"]);
+    assert_eq!(out.code, ExitCode::from(2));
+    assert_eq!(out.stdout, "");
+    assert!(
+        out.stderr.contains("invalid value"),
+        "stderr: {}",
+        out.stderr
+    );
+}
+
+#[test]
+fn unknown_subcommand_json_error_is_single_document() {
+    let out = run(&["ailura", "-o", "json", "bogus"]);
+    assert_eq!(out.code, ExitCode::from(2));
+    assert_eq!(out.stderr, "");
+    let value: serde_json::Value = serde_json::from_str(&out.stdout).expect("json");
+    assert_eq!(value["error"]["code"], "invalid_usage");
+    assert!(
+        value["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("unrecognized subcommand")
+    );
+}
+
+#[test]
+fn unsupported_format_for_command_is_invalid_usage() {
+    let out = run(&["ailura", "greet", "-o", "raw"]);
+    assert_eq!(out.code, ExitCode::from(2));
+    assert_eq!(out.stdout, "");
+    assert!(
+        out.stderr.contains("not supported"),
+        "stderr: {}",
+        out.stderr
+    );
+}
