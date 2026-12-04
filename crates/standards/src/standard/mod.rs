@@ -3,5 +3,6 @@
 pub(crate) mod adoption;
 pub(crate) mod catalog;
 pub(crate) mod config;
+pub(crate) mod labels;
 pub(crate) mod materialize;
 pub(crate) mod render;

@@ -47,6 +47,17 @@ pub enum Command {
 
     /// Adopt the standard here: install its artifacts and record the adoption.
     Init(InitRequest),
+
+    /// Sync standard labels and `.github/standards.local.yml` customizations.
+    ///
+    /// By default, core `[Ailura]` labels and repository extensions are synced.
+    /// Local overrides replace core colors or descriptions, and drops remove
+    /// core labels from the managed set. Existing labels are updated in place.
+    /// Remote labels are never deleted without `--delete-unmanaged` and
+    /// confirmation. When an explicit target differs from the current origin,
+    /// `--target current|named` resolves the ambiguity; `named` ignores local
+    /// configuration completely.
+    Sync(SyncRequest),
 }
 
 /// The command group and the mapping from its flags to the version policy.
@@ -182,6 +193,84 @@ pub struct InitRequest {
     pub no_handoff: bool,
 }
 
+/// Which repository wins when an explicit name differs from the current origin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum SyncTarget {
+    /// Use the current origin and load `.github/standards.local.yml`.
+    Current,
+    /// Use the explicitly named repository and omit local configuration.
+    Named,
+}
+
+/// Flags accepted by `standards sync`.
+#[derive(Debug, clap::Args)]
+pub struct SyncRequest {
+    /// GitHub repository to sync labels into, as `owner/name`.
+    ///
+    /// When omitted, resolved from the current repository's `origin` remote.
+    #[arg(value_name = "OWNER/NAME")]
+    pub repo: Option<String>,
+
+    /// Show the full plan without changing any remote labels.
+    ///
+    /// Dry runs still read remote labels to plan updates, case corrections, and
+    /// deletions. No confirmation or `--yes` is required for this read-only plan.
+    #[arg(long)]
+    pub dry_run: bool,
+
+    /// Also sync core manifest labels that have no `[Ailura]` marker.
+    ///
+    /// The default syncs marked core labels and all extensions. This flag changes
+    /// only the sync selection: every non-dropped core label and extension stays
+    /// protected from `--delete-unmanaged` in either mode.
+    #[arg(long)]
+    pub all: bool,
+
+    /// DESTRUCTIVE: permanently delete remote labels outside the managed set.
+    ///
+    /// The managed set contains every non-dropped core manifest label (with
+    /// overrides) plus all extensions, including core labels not selected for
+    /// synchronization. Confirmation is required only when at least one deletion
+    /// is planned: interactive use asks, and non-interactive use requires `--yes`.
+    /// Declining cancels without changing remote labels. Use `--dry-run` first.
+    /// The standalone `ai` label and `ai/`, `factory/`, `release/`, and
+    /// `autorelease*` families are always protected; `--keep` adds patterns.
+    /// Deletion is blocked when planned > max(10, remote inventory / 5), unless
+    /// `--force` is passed. The threshold never applies to a dry run.
+    #[arg(long)]
+    pub delete_unmanaged: bool,
+
+    /// Confirm permanent deletion for scripts and other non-interactive runs.
+    #[arg(long, requires = "delete_unmanaged")]
+    pub yes: bool,
+
+    /// Bypass the deletion threshold; never bypasses protected patterns or confirmation.
+    #[arg(long, requires = "delete_unmanaged")]
+    pub force: bool,
+
+    /// Protect additional remote labels from deletion; repeatable and case-insensitive.
+    ///
+    /// PATTERN is an exact label name (`my-label`), a family prefix ending in `/`
+    /// (`meta/`), or a trailing `*` glob (`old-*`). Matching is case-insensitive.
+    /// Protected labels are excluded from deletion even with `--force`.
+    #[arg(long, value_name = "PATTERN")]
+    pub keep: Vec<String>,
+
+    /// Never prompt; planned deletions require `--yes` and mismatches `--target`.
+    #[arg(long)]
+    pub non_interactive: bool,
+
+    /// Resolve a mismatch between OWNER/NAME and the current repository's origin.
+    ///
+    /// `current` loads local configuration; `named` omits it completely.
+    #[arg(long, value_enum, value_name = "current|named", requires = "repo")]
+    pub target: Option<SyncTarget>,
+
+    /// Print per-label origin, override, drop, case-mismatch, and operation detail.
+    #[arg(long)]
+    pub verbose: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::{DEFAULT_REPO, Standards, VersionsIntent, VersionsRequest};
@@ -224,6 +313,109 @@ mod tests {
     fn the_repository_defaults_to_the_canonical_one() {
         assert_eq!(standards(None, false, None).repo(), DEFAULT_REPO);
         assert_eq!(standards(Some("acme/std"), false, None).repo(), "acme/std");
+    }
+
+    #[test]
+    fn delete_unmanaged_is_an_explicit_opt_in() {
+        use clap::Parser;
+
+        #[derive(clap::Parser)]
+        struct TestCli {
+            #[command(subcommand)]
+            command: super::Command,
+        }
+
+        let plain = TestCli::try_parse_from(["test", "sync"]).expect("parse plain sync");
+        let super::Command::Sync(request) = plain.command else {
+            panic!("expected sync request");
+        };
+        assert!(!request.delete_unmanaged);
+
+        let destructive = TestCli::try_parse_from(["test", "sync", "--delete-unmanaged"])
+            .expect("parse destructive sync");
+        let super::Command::Sync(request) = destructive.command else {
+            panic!("expected sync request");
+        };
+        assert!(request.delete_unmanaged);
+    }
+
+    #[test]
+    fn sync_help_marks_deletion_as_destructive() {
+        use clap::CommandFactory;
+
+        #[derive(clap::Parser)]
+        struct TestCli {
+            #[command(subcommand)]
+            command: super::Command,
+        }
+
+        let mut command = TestCli::command();
+        let sync = command.find_subcommand_mut("sync").expect("sync command");
+        let help = sync.render_long_help().to_string();
+        assert!(help.contains("--delete-unmanaged"), "{help}");
+        assert!(help.contains("DESTRUCTIVE"), "{help}");
+        assert!(help.contains("standards.local.yml"), "{help}");
+        assert!(help.contains("--yes"), "{help}");
+        assert!(help.contains("--target"), "{help}");
+        assert!(help.contains("--keep"), "{help}");
+        assert!(help.contains("--force"), "{help}");
+        assert!(help.contains("exact label name"), "{help}");
+        assert!(help.contains("family prefix"), "{help}");
+        assert!(help.contains("trailing `*` glob"), "{help}");
+        assert!(help.contains("case-insensitive"), "{help}");
+        assert!(
+            help.contains("never bypasses protected patterns or confirmation"),
+            "{help}"
+        );
+        assert!(help.contains("read remote labels"), "{help}");
+        assert!(help.contains("no `[Ailura]` marker"), "{help}");
+    }
+
+    #[test]
+    fn sync_flags_make_scripted_destructive_runs_explicit() {
+        use clap::Parser;
+
+        #[derive(clap::Parser)]
+        struct TestCli {
+            #[command(subcommand)]
+            command: super::Command,
+        }
+
+        let parsed = TestCli::try_parse_from([
+            "test",
+            "sync",
+            "acme/named",
+            "--delete-unmanaged",
+            "--yes",
+            "--force",
+            "--keep",
+            "meta/",
+            "--keep",
+            "old-*",
+            "--non-interactive",
+            "--target",
+            "named",
+            "--verbose",
+        ])
+        .expect("parse scripted sync");
+        let super::Command::Sync(request) = parsed.command else {
+            panic!("expected sync request");
+        };
+        assert!(request.yes);
+        assert!(request.force);
+        assert_eq!(request.keep, vec!["meta/", "old-*"]);
+        assert!(request.non_interactive);
+        assert!(request.verbose);
+        assert_eq!(request.target, Some(super::SyncTarget::Named));
+
+        assert!(
+            TestCli::try_parse_from(["test", "sync", "--yes"]).is_err(),
+            "--yes must be tied to destructive deletion"
+        );
+        assert!(
+            TestCli::try_parse_from(["test", "sync", "--force"]).is_err(),
+            "--force must be tied to destructive deletion"
+        );
     }
 
     #[test]
