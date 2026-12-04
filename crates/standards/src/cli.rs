@@ -1,32 +1,62 @@
 use clap::Subcommand;
 
-use crate::version::source::Source;
+use ailura_versioning::source::Source;
 
-/// The repository that holds the canonical standard.
-pub const DEFAULT_REPO: &str = "ailuracollective/standards";
+pub use crate::commands::shared::scope::{DEFAULT_REPO, RefArgs, ScopeArgs};
 
 /// The `standards` command group, read from a version of the remote repository.
-#[derive(Debug, clap::Args)]
+#[derive(Debug)]
 pub struct Standards {
-    /// Repository holding the standard, as `owner/name`.
-    ///
-    /// Defaults to the canonical repository, or to the one recorded in
-    /// `.alu.standards.toml` when running `init`.
-    #[arg(long, global = true, value_name = "OWNER/NAME")]
-    pub repo: Option<String>,
-
-    /// Read the current state of the default branch instead of the latest release.
-    ///
-    /// A branch moves, so its commit is resolved again on every run.
-    #[arg(long, global = true, conflicts_with = "rev")]
-    pub branch: bool,
-
-    /// Read an explicit tag or commit instead of the latest release.
-    #[arg(long, global = true, value_name = "REF")]
-    pub rev: Option<String>,
-
-    #[command(subcommand)]
+    pub scope: ScopeArgs,
     pub command: Command,
+}
+
+impl clap::Args for Standards {
+    fn augment_args(cmd: clap::Command) -> clap::Command {
+        let cmd = cmd
+            .arg(
+                clap::Arg::new("repo")
+                    .long("repo")
+                    .short('r')
+                    .global(true)
+                    .value_name("OWNER/NAME")
+                    .help("Repository holding the standard, as `owner/name`."),
+            )
+            .arg(
+                clap::Arg::new("branch")
+                    .long("branch")
+                    .short('b')
+                    .global(true)
+                    .action(clap::ArgAction::SetTrue)
+                    .conflicts_with("rev")
+                    .help("Read the current state of the default branch instead of the latest release."),
+            )
+            .arg(
+                clap::Arg::new("rev")
+                    .long("rev")
+                    .visible_alias("rv")
+                    .global(true)
+                    .value_name("REF")
+                    .help("Read an explicit tag or commit instead of the latest release."),
+            );
+        <Command as clap::Subcommand>::augment_subcommands(cmd)
+    }
+    fn augment_args_for_update(cmd: clap::Command) -> clap::Command {
+        Self::augment_args(cmd)
+    }
+}
+
+impl clap::FromArgMatches for Standards {
+    fn from_arg_matches(matches: &clap::ArgMatches) -> Result<Self, clap::Error> {
+        let scope = ScopeArgs::from_arg_matches(matches)?;
+        let command = <Command as clap::FromArgMatches>::from_arg_matches(matches)?;
+        Ok(Self { scope, command })
+    }
+    fn update_from_arg_matches(&mut self, matches: &clap::ArgMatches) -> Result<(), clap::Error> {
+        self.scope = ScopeArgs::from_arg_matches(matches)?;
+        self.command = <Command as clap::FromArgMatches>::from_arg_matches(matches)?;
+        Ok(())
+    }
 }
 
 #[derive(Debug, Subcommand)]
@@ -67,24 +97,23 @@ pub enum Command {
 /// The command group and the mapping from its flags to the version policy.
 impl Standards {
     pub fn repo(&self) -> &str {
-        self.repo.as_deref().unwrap_or(DEFAULT_REPO)
+        self.scope.repo()
     }
 
     pub fn source(&self) -> Source {
-        self.source_with(None)
+        self.scope.source()
     }
 
     /// Explicit flags win over the version pinned in the repository record.
     pub fn source_with(&self, pinned: Option<&str>) -> Source {
-        if self.branch {
-            Source::Branch
-        } else if let Some(reference) = &self.rev {
-            Source::Rev(reference.clone())
-        } else if let Some(reference) = pinned {
-            Source::Rev(reference.to_string())
-        } else {
-            Source::LatestRelease
-        }
+        self.scope.source_with(pinned)
+    }
+}
+
+impl std::ops::Deref for Standards {
+    type Target = ScopeArgs;
+    fn deref(&self) -> &Self::Target {
+        &self.scope
     }
 }
 
@@ -247,35 +276,35 @@ pub struct UpdateRequest {
 
 impl clap::Args for InitRequest {
     fn augment_args(cmd: clap::Command) -> clap::Command {
-        crate::commands::init::schema::augment_args(cmd)
+        crate::commands::init::input::schema::augment_args(cmd)
     }
     fn augment_args_for_update(cmd: clap::Command) -> clap::Command {
-        crate::commands::init::schema::augment_args(cmd)
+        crate::commands::init::input::schema::augment_args(cmd)
     }
 }
 
 impl clap::FromArgMatches for InitRequest {
     fn from_arg_matches(matches: &clap::ArgMatches) -> Result<Self, clap::Error> {
-        crate::commands::init::schema::from_arg_matches(matches)
+        crate::commands::init::input::schema::from_arg_matches(matches)
     }
     fn update_from_arg_matches(&mut self, matches: &clap::ArgMatches) -> Result<(), clap::Error> {
-        *self = crate::commands::init::schema::from_arg_matches(matches)?;
+        *self = crate::commands::init::input::schema::from_arg_matches(matches)?;
         Ok(())
     }
 }
 
 impl clap::Args for UpdateRequest {
     fn augment_args(cmd: clap::Command) -> clap::Command {
-        crate::commands::init::schema::augment_args(cmd)
+        crate::commands::init::input::schema::augment_args(cmd)
     }
     fn augment_args_for_update(cmd: clap::Command) -> clap::Command {
-        crate::commands::init::schema::augment_args(cmd)
+        crate::commands::init::input::schema::augment_args(cmd)
     }
 }
 
 impl clap::FromArgMatches for UpdateRequest {
     fn from_arg_matches(matches: &clap::ArgMatches) -> Result<Self, clap::Error> {
-        let r = crate::commands::init::schema::from_arg_matches(matches)?;
+        let r = crate::commands::init::input::schema::from_arg_matches(matches)?;
         Ok(UpdateRequest {
             path: r.path,
             non_interactive: r.non_interactive,
@@ -319,18 +348,18 @@ pub struct LockRequest {
 
 impl clap::Args for SyncRequest {
     fn augment_args(cmd: clap::Command) -> clap::Command {
-        crate::commands::sync::schema::augment_args(cmd)
+        crate::commands::sync::input::schema::augment_args(cmd)
     }
     fn augment_args_for_update(cmd: clap::Command) -> clap::Command {
-        crate::commands::sync::schema::augment_args(cmd)
+        crate::commands::sync::input::schema::augment_args(cmd)
     }
 }
 impl clap::FromArgMatches for SyncRequest {
     fn from_arg_matches(matches: &clap::ArgMatches) -> Result<Self, clap::Error> {
-        crate::commands::sync::schema::from_arg_matches(matches)
+        crate::commands::sync::input::schema::from_arg_matches(matches)
     }
     fn update_from_arg_matches(&mut self, matches: &clap::ArgMatches) -> Result<(), clap::Error> {
-        *self = crate::commands::sync::schema::from_arg_matches(matches)?;
+        *self = crate::commands::sync::input::schema::from_arg_matches(matches)?;
         Ok(())
     }
 }
@@ -408,7 +437,7 @@ pub struct SyncRequest {
 #[cfg(test)]
 mod tests {
     use super::{DEFAULT_REPO, Standards, VersionsIntent, VersionsRequest};
-    use crate::version::source::Source;
+    use ailura_versioning::source::Source;
 
     #[test]
     fn versions_flags_collapse_into_one_intent() {
@@ -436,9 +465,11 @@ mod tests {
 
     fn standards(repo: Option<&str>, branch: bool, rev: Option<&str>) -> Standards {
         Standards {
-            repo: repo.map(str::to_string),
-            branch,
-            rev: rev.map(str::to_string),
+            scope: super::ScopeArgs {
+                repo: repo.map(str::to_string),
+                branch,
+                rev: rev.map(str::to_string),
+            },
             command: super::Command::List,
         }
     }

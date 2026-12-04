@@ -20,30 +20,30 @@ fn run(args: &[&str]) -> Output {
 }
 
 #[test]
-fn greet_defaults_to_world() {
-    let out = run(&["ailura", "greet"]);
+fn version_command_prints_name_and_version() {
+    let out = run(&["ailura", "version"]);
     assert_eq!(out.code, ExitCode::SUCCESS);
-    assert_eq!(out.stdout, "Hello, world!\n");
+    assert_eq!(out.stdout, "ailura 0.1.0\n");
     assert_eq!(out.stderr, "");
 }
 
 #[test]
-fn greet_accepts_long_and_short_name() {
-    let long = run(&["ailura", "greet", "--name", "Ailura"]);
-    assert_eq!(long.code, ExitCode::SUCCESS);
-    assert_eq!(long.stdout, "Hello, Ailura!\n");
-
-    let short = run(&["ailura", "greet", "-n", "Ailura"]);
-    assert_eq!(short.code, ExitCode::SUCCESS);
-    assert_eq!(short.stdout, "Hello, Ailura!\n");
+fn version_alias_v_works() {
+    let out = run(&["ailura", "v"]);
+    assert_eq!(out.code, ExitCode::SUCCESS);
+    assert_eq!(out.stdout, "ailura 0.1.0\n");
+    assert_eq!(out.stderr, "");
 }
 
 #[test]
-fn greet_rejects_missing_flag_value() {
-    let out = run(&["ailura", "greet", "--name"]);
-    assert_eq!(out.code, ExitCode::from(2));
-    assert!(out.stderr.contains("--name"), "stderr: {}", out.stderr);
-    assert_eq!(out.stdout, "");
+fn version_json_outputs_single_document() {
+    let out = run(&["ailura", "v", "-o", "json"]);
+    assert_eq!(out.code, ExitCode::SUCCESS);
+    assert_eq!(out.stderr, "");
+    let value: serde_json::Value = serde_json::from_str(&out.stdout).expect("json");
+    assert_eq!(value["name"], "ailura");
+    assert_eq!(value["version"], "0.1.0");
+    assert_eq!(out.stdout.matches('\n').count(), 1);
 }
 
 #[test]
@@ -55,11 +55,12 @@ fn help_goes_to_stdout_and_succeeds() {
         "stdout: {}",
         out.stdout
     );
-    assert!(out.stdout.contains("greet"), "stdout: {}", out.stdout);
+    assert!(out.stdout.contains("version"), "stdout: {}", out.stdout);
+    assert!(!out.stdout.contains("greet"), "stdout: {}", out.stdout);
 }
 
 #[test]
-fn version_goes_to_stdout_and_succeeds() {
+fn root_version_flag_uses_compiled_metadata() {
     let out = run(&["ailura", "--version"]);
     assert_eq!(out.code, ExitCode::SUCCESS);
     assert!(
@@ -96,6 +97,13 @@ fn unknown_subcommand_fails_with_usage() {
 }
 
 #[test]
+fn greet_is_unknown_command() {
+    let out = run(&["ailura", "greet"]);
+    assert_eq!(out.code, ExitCode::from(2));
+    assert!(out.stderr.contains("unrecognized subcommand") || out.stderr.contains("unknown"), "stderr: {}", out.stderr);
+}
+
+#[test]
 fn standards_group_is_not_registered_by_core_runtime() {
     let out = run(&["ailura", "standards", "list"]);
     assert_eq!(out.code, ExitCode::from(2));
@@ -114,18 +122,8 @@ fn standards_group_is_not_registered_by_core_runtime() {
 }
 
 #[test]
-fn greet_json_outputs_single_document() {
-    let out = run(&["ailura", "greet", "-o", "json", "--name", "Ailura"]);
-    assert_eq!(out.code, ExitCode::SUCCESS);
-    assert_eq!(out.stderr, "");
-    let value: serde_json::Value = serde_json::from_str(&out.stdout).expect("json");
-    assert_eq!(value["message"], "Hello, Ailura!");
-    assert_eq!(out.stdout.matches('\n').count(), 1);
-}
-
-#[test]
 fn invalid_output_format_is_usage_error() {
-    let out = run(&["ailura", "greet", "-o", "yaml"]);
+    let out = run(&["ailura", "version", "-o", "yaml"]);
     assert_eq!(out.code, ExitCode::from(2));
     assert_eq!(out.stdout, "");
     assert!(
@@ -152,7 +150,7 @@ fn unknown_subcommand_json_error_is_single_document() {
 
 #[test]
 fn unsupported_format_for_command_is_invalid_usage() {
-    let out = run(&["ailura", "greet", "-o", "raw"]);
+    let out = run(&["ailura", "version", "-o", "raw"]);
     assert_eq!(out.code, ExitCode::from(2));
     assert_eq!(out.stdout, "");
     assert!(

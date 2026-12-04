@@ -6,6 +6,8 @@ rust-version.workspace = true
 
 [dependencies]
 core = { workspace = true }
+versioning = { path = "../versioning" }
+standard-domain = { path = "../standard-domain" }
 clap = { workspace = true }
 flate2 = { workspace = true }
 reqwest = { workspace = true }

@@ -1,0 +1,57 @@
+use std::io;
+
+use crate::Error;
+
+pub use ailura_core::snapshot::Entry;
+
+#[derive(Debug)]
+pub struct Snapshot(ailura_core::snapshot::Snapshot);
+
+impl Snapshot {
+    pub fn new(origin: impl Into<String>, root: std::path::PathBuf) -> Self {
+        Self(ailura_core::snapshot::Snapshot::new(origin, root))
+    }
+
+    pub fn origin(&self) -> &str {
+        self.0.origin()
+    }
+
+    pub fn is_dir(&self, path: &str) -> bool {
+        self.0.is_dir(path)
+    }
+
+    pub fn exists(&self, path: &str) -> bool {
+        self.0.exists(path)
+    }
+
+    pub fn walk(&self, path: &str) -> Result<Vec<String>, Error> {
+        self.0.walk(path).map_err(map_err)
+    }
+
+    pub fn read_bytes(&self, path: &str) -> Result<Vec<u8>, Error> {
+        self.0.read_bytes(path).map_err(map_err)
+    }
+
+    pub fn read(&self, path: &str) -> Result<String, Error> {
+        self.0.read(path).map_err(map_err)
+    }
+
+    pub fn list(&self, path: &str) -> Result<Vec<Entry>, Error> {
+        self.0.list(path).map_err(map_err)
+    }
+}
+
+fn map_err(err: io::Error) -> Error {
+    if err.kind() == io::ErrorKind::NotFound {
+        // preserve NotFound shape best-effort
+        let msg = err.to_string();
+        let path = msg.strip_prefix("not found: ").unwrap_or("").to_string();
+        return Error::NotFound { path };
+    }
+    if err.kind() == io::ErrorKind::InvalidData {
+        let msg = err.to_string();
+        let path = msg.strip_prefix("not utf-8: ").unwrap_or("").to_string();
+        return Error::NotText { path };
+    }
+    Error::Io(err)
+}

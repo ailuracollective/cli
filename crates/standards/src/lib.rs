@@ -1,19 +1,19 @@
 use std::io::Write;
 use std::process::ExitCode;
 
-use cli::{Command, Standards};
-
+pub(crate) use cli::Standards;
 mod cli;
-mod commands;
-mod standard;
-mod version;
+pub mod commands;
+pub use ailura_standard as standard;
+pub use ailura_standard::RunContext;
+
 
 #[cfg(test)]
 mod test_support;
 
 pub use cli::{
-    Command as Subcommand, DEFAULT_REPO, InitRequest, LockRequest, Standards as Group, SyncRequest,
-    SyncTarget, UpdateRequest, VersionsIntent, VersionsRequest,
+    Command, Command as Subcommand, DEFAULT_REPO, InitRequest, LockRequest, RefArgs, ScopeArgs,
+    Standards as Group, SyncRequest, SyncTarget, UpdateRequest, VersionsIntent, VersionsRequest,
 };
 
 pub use standard::adoption::{Adoption, CodeownersMode};
@@ -22,11 +22,11 @@ pub use standard::labels::{
     AILURA_MARKER, CaseMismatch, DeleteReport, Label, LabelFailure, SyncAction, SyncReport,
     SyncedLabel,
 };
-pub use version::github::GitHub;
-pub use version::provision::Transport;
-pub use version::snapshot::{Entry, Snapshot};
-pub use version::source::Source;
-pub use version::store::Store;
+pub use ailura_versioning::github::GitHub;
+pub use ailura_versioning::provision::Transport;
+pub use ailura_versioning::snapshot::{Entry, Snapshot};
+pub use ailura_versioning::source::Source;
+pub use ailura_versioning::store::Store;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -118,6 +118,64 @@ pub enum Error {
     Io(#[from] std::io::Error),
 }
 
+impl From<ailura_versioning::Error> for Error {
+    fn from(err: ailura_versioning::Error) -> Self {
+        match err {
+            ailura_versioning::Error::Repo { value } => Self::Repo { value },
+            ailura_versioning::Error::NoRelease { repo } => Self::NoRelease { repo },
+            ailura_versioning::Error::NoSuchVersion { repo, reference } => Self::NoSuchVersion { repo, reference },
+            ailura_versioning::Error::NoVersionNumber { requested, available } => Self::NoVersionNumber { requested, available },
+            ailura_versioning::Error::NoConfigHome => Self::NoConfigHome,
+            ailura_versioning::Error::Remote(msg) => Self::Remote(msg),
+            ailura_versioning::Error::NotFound { path } => Self::NotFound { path },
+            ailura_versioning::Error::NotText { path } => Self::NotText { path },
+            ailura_versioning::Error::Io(e) => Self::Io(e),
+        }
+    }
+}
+
+impl From<ailura_standard::labels::Error> for Error {
+    fn from(err: ailura_standard::labels::Error) -> Self {
+        match err {
+            ailura_standard::labels::Error::LabelManifest { reason } => Self::LabelManifest { reason },
+            ailura_standard::labels::Error::LabelLocal { reason } => Self::LabelLocal { reason },
+            ailura_standard::labels::Error::LabelList { repo, reason } => Self::LabelList { repo, reason },
+            ailura_standard::labels::Error::LabelOperationsFailed { count } => Self::LabelOperationsFailed { count },
+            ailura_standard::labels::Error::Io(e) => Self::Io(e),
+        }
+    }
+}
+
+impl From<ailura_standard::Error> for Error {
+    fn from(err: ailura_standard::Error) -> Self {
+        match err {
+            ailura_standard::Error::Repo { value } => Self::Repo { value },
+            ailura_standard::Error::NoRelease { repo } => Self::NoRelease { repo },
+            ailura_standard::Error::NoSuchVersion { repo, reference } => Self::NoSuchVersion { repo, reference },
+            ailura_standard::Error::NoVersionNumber { requested, available } => Self::NoVersionNumber { requested, available },
+            ailura_standard::Error::NoConfigHome => Self::NoConfigHome,
+            ailura_standard::Error::Config { path, reason } => Self::Config { path, reason },
+            ailura_standard::Error::LabelManifest { reason } => Self::LabelManifest { reason },
+            ailura_standard::Error::LabelLocal { reason } => Self::LabelLocal { reason },
+            ailura_standard::Error::LabelList { repo, reason } => Self::LabelList { repo, reason },
+            ailura_standard::Error::LabelOperationsFailed { count } => Self::LabelOperationsFailed { count },
+            ailura_standard::Error::DeletionThresholdExceeded { planned, limit, remote } => Self::DeletionThresholdExceeded { planned, limit, remote },
+            ailura_standard::Error::DeleteConfirmationRequired => Self::DeleteConfirmationRequired,
+            ailura_standard::Error::TargetMismatch { named, current } => Self::TargetMismatch { named, current },
+            ailura_standard::Error::NoTargetRepo => Self::NoTargetRepo,
+            ailura_standard::Error::NoTerminal => Self::NoTerminal,
+            ailura_standard::Error::Prompt(s) => Self::Prompt(s),
+            ailura_standard::Error::Owners { owner } => Self::Owners { owner },
+            ailura_standard::Error::PolicyShape { keys } => Self::PolicyShape { keys },
+            ailura_standard::Error::Conflicts { count } => Self::Conflicts { count },
+            ailura_standard::Error::Remote(msg) => Self::Remote(msg),
+            ailura_standard::Error::NotFound { path } => Self::NotFound { path },
+            ailura_standard::Error::NotText { path } => Self::NotText { path },
+            ailura_standard::Error::Io(e) => Self::Io(e),
+        }
+    }
+}
+
 impl Error {
     pub fn code(&self) -> &'static str {
         match self {
@@ -173,31 +231,13 @@ pub fn run(group: Standards, stdout: &mut impl Write, stderr: &mut impl Write) -
     }
 }
 
-/// Context passed through standards command execution.
-pub struct RunContext<'a> {
-    pub stdout: &'a mut dyn Write,
-    pub stderr: &'a mut dyn Write,
-    pub format: ailura_core::OutputFormat,
-    pub verbose: bool,
-}
-
-impl<'a> RunContext<'a> {
-    pub fn json(&self) -> bool {
-        self.format == ailura_core::OutputFormat::Json
-    }
-    pub fn raw(&self) -> bool {
-        self.format == ailura_core::OutputFormat::Raw
-    }
-    pub fn human(&self) -> bool {
-        self.format == ailura_core::OutputFormat::Human
-    }
-}
-
 pub fn execute(group: &Standards, ctx: &mut RunContext<'_>) -> Result<(), Error> {
     match &group.command {
-        Command::List => commands::artifacts::list(group, ctx),
-        Command::Show { path } => commands::artifacts::show(group, path, ctx),
-        Command::Versions(request) => commands::versions::run(group, request, ctx),
+        Command::List | Command::Show { .. } | Command::Versions(_) => {
+            Err(Error::Remote(
+                "migrated command must be executed through the runtime".to_string(),
+            ))
+        }
         Command::Init(request) => commands::init::run(group, request, ctx),
         Command::Update(request) => commands::update::run(group, request, ctx),
         Command::Lock(request) => commands::lock::run(group, request, ctx),
