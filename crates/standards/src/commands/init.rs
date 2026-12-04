@@ -8,6 +8,7 @@ pub(crate) mod flags;
 pub(crate) mod handoff;
 mod owners;
 pub(crate) mod prompt;
+pub(crate) mod schema;
 
 /// Adopts the standard here: asks, installs, and records.
 pub fn run(group: &Standards, request: &InitRequest, stdout: &mut impl Write) -> Result<(), Error> {
