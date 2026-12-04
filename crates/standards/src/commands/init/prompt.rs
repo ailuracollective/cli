@@ -3,7 +3,6 @@ use std::io::{IsTerminal, Write};
 use inquire::{Confirm, Select, Text};
 
 use crate::Error;
-use crate::cli::InitRequest;
 use crate::commands::init::owners;
 use crate::standard::adoption::{Adoption, CodeownersMode};
 use crate::standard::materialize::Plan;
@@ -12,9 +11,9 @@ use crate::standard::materialize::Plan;
 ///
 /// The only module that knows a prompt exists; [`crate::commands::init`] decides
 /// what to do with the answers.
-pub(crate) fn ask(
+pub(crate) fn ask_common(
     adoption: &mut Adoption,
-    request: &InitRequest,
+    request: &crate::standard::engine::CommonRequest,
     ask_version: bool,
 ) -> Result<(), Error> {
     if !std::io::stdin().is_terminal() {

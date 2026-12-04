@@ -19,4 +19,22 @@ cargo fmt --check
 
 ## Standards CLI
 
-See `crates/standards` for the `standards` subcommand: list/show artifacts, manage versions, and adopt a standard into a repository.
+`ailura standards` manages adoption of Ailura standards in a repository.
+
+### Commands
+
+- `standards init` — adopt standards using declarative `.ailura/standards/manifest.toml` and generate applicable artifacts (including consolidated `.github/labels.yml`).
+- `standards update` — update an existing adoption while preserving local configuration and authorized deviations.
+- `standards lock` — finalize the adoption after required adaptations are completed, writing `.ailura/standards/manifest.lock`.
+- `standards sync` — synchronize remote GitHub labels exclusively from the repository's final `.github/labels.yml`.
+- `standards list` / `standards show` — inspect artifacts from the selected standards revision (updated layout).
+- `standards versions` — list/download versions; exposes immutable revision information.
+
+### Declarative files
+
+- `.ailura/standards/manifest.toml` — desired adoption configuration.
+- `.ailura/standards/manifest.lock` — minimal completed-adoption record (schema version, resolved source version when applicable, immutable commit revision, installed module identifiers).
+- `.ailura/standards/overrides.toml` — authorized local deviations/extensions.
+- `.github/labels.yml` — generated consolidated label manifest (local composition only; `sync` pushes it remotely).
+
+Legacy `.alu.standards.toml` / `ailura.standards.toml` and `.github/standards.local.yml` are migrated without losing repository-specific decisions.

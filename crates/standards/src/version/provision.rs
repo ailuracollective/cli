@@ -22,14 +22,20 @@ pub trait Transport {
 /// How a reference ended up available locally.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Provisioned {
-    Downloaded(PathBuf),
-    Reused(PathBuf),
+    Downloaded { path: PathBuf, commit: String },
+    Reused { path: PathBuf, commit: String },
 }
 
 impl Provisioned {
     pub fn into_path(self) -> PathBuf {
         match self {
-            Self::Downloaded(path) | Self::Reused(path) => path,
+            Self::Downloaded { path, .. } | Self::Reused { path, .. } => path,
+        }
+    }
+
+    pub fn commit(&self) -> &str {
+        match self {
+            Self::Downloaded { commit, .. } | Self::Reused { commit, .. } => commit,
         }
     }
 }
@@ -46,8 +52,8 @@ pub fn ensure(
     refresh: bool,
 ) -> Result<Provisioned, Error> {
     if !refresh {
-        if let Some(path) = store.cached(reference)? {
-            return Ok(Provisioned::Reused(path));
+        if let Some((path, commit)) = store.cached_with_commit(reference)? {
+            return Ok(Provisioned::Reused { path, commit });
         }
     }
 
@@ -57,10 +63,16 @@ pub fn ensure(
     }
 
     let provisioned = match store.object(&commit) {
-        Some(path) => Provisioned::Reused(path),
+        Some(path) => Provisioned::Reused {
+            path,
+            commit: commit.clone(),
+        },
         None => {
             let tarball = transport.fetch(&commit)?;
-            Provisioned::Downloaded(store.publish(&commit, &tarball)?)
+            Provisioned::Downloaded {
+                path: store.publish(&commit, &tarball)?,
+                commit: commit.clone(),
+            }
         }
     };
     store.remember(reference, &commit)?;
@@ -118,11 +130,11 @@ mod tests {
         let transport: FakeTransport = FakeTransport::new("one\n");
 
         let first = ensure(&transport, &store, "v1.0.0", false).expect("first");
-        assert!(matches!(first, Provisioned::Downloaded(_)));
+        assert!(matches!(first, Provisioned::Downloaded { .. }));
         assert_eq!(transport.fetches.get(), 1);
 
         let second = ensure(&transport, &store, "v1.0.0", false).expect("second");
-        assert!(matches!(&second, Provisioned::Reused(_)));
+        assert!(matches!(&second, Provisioned::Reused { .. }));
         assert_eq!(
             transport.fetches.get(),
             1,
@@ -145,7 +157,7 @@ mod tests {
         let refreshed =
             ensure(&FakeTransport::new("new\n"), &store, "HEAD", true).expect("refresh");
 
-        assert!(matches!(&refreshed, Provisioned::Downloaded(_)));
+        assert!(matches!(&refreshed, Provisioned::Downloaded { .. }));
         let content =
             std::fs::read_to_string(refreshed.into_path().join(".github/labels.yml")).unwrap();
         assert_eq!(content, "new\n");

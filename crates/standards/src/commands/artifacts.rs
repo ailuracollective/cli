@@ -7,6 +7,8 @@ use crate::version::snapshot::{Entry, Snapshot};
 
 /// The standard lives at this path inside the repository.
 pub const STANDARD_PATH: &str = ".github";
+/// New declarative standards layout.
+pub const AILURA_STANDARD_PATH: &str = ".ailura/standards";
 
 /// `standards list`: the artifacts of the standard, as stored.
 pub fn list(group: &Standards, stdout: &mut impl Write) -> Result<(), Error> {
@@ -26,8 +28,20 @@ fn snapshot(group: &Standards) -> Result<(Snapshot, String), Error> {
 }
 
 fn render_list(snapshot: &Snapshot, stdout: &mut impl Write) -> Result<(), Error> {
-    let entries = snapshot.list(STANDARD_PATH)?;
-    print_entries(snapshot.origin(), STANDARD_PATH, &entries, stdout)
+    let mut listed_any = false;
+    for path in [AILURA_STANDARD_PATH, STANDARD_PATH] {
+        if snapshot.is_dir(path) {
+            let entries = snapshot.list(path)?;
+            print_entries(snapshot.origin(), path, &entries, stdout)?;
+            listed_any = true;
+        }
+    }
+    if !listed_any {
+        return Err(Error::NotFound {
+            path: AILURA_STANDARD_PATH.to_string(),
+        });
+    }
+    Ok(())
 }
 
 fn render_show(snapshot: &Snapshot, path: &str, stdout: &mut impl Write) -> Result<(), Error> {

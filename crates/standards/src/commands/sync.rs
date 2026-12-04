@@ -1,13 +1,13 @@
-//! Synchronization of the standard's labels with a GitHub repository.
+//! Synchronization of the repository's final `.github/labels.yml` with GitHub.
 
 use std::io::{IsTerminal, Write};
+use std::path::Path;
 
 use inquire::Select;
 
 use crate::Error;
 use crate::cli::{Standards, SyncRequest};
 use crate::standard::labels;
-use crate::version::resolve;
 
 mod confirm;
 mod execute;
@@ -16,14 +16,18 @@ mod report;
 mod target;
 
 use execute::{GhLabelRemote, SyncExecution, execute_remote_sync};
-use plan::select_labels;
 use target::{TargetDecision, TargetRepo, current_target_repo, parse_target_repo, target_decision};
 
-/// The labels manifest inside the standard snapshot.
 const LABELS_PATH: &str = ".github/labels.yml";
 
-/// Syncs the standard's Ailura labels to a GitHub repository.
+/// Syncs the repository's final `.github/labels.yml` to a GitHub repository.
 pub fn run(group: &Standards, request: &SyncRequest, stdout: &mut impl Write) -> Result<(), Error> {
+    if group.branch || group.rev.is_some() {
+        return Err(Error::Remote(
+            "standards sync uses the repository's final .github/labels.yml only; --branch/--rev are not supported"
+                .to_string(),
+        ));
+    }
     let interactive = !request.non_interactive && std::io::stdin().is_terminal();
 
     let current = current_target_repo();
@@ -53,51 +57,43 @@ pub fn run(group: &Standards, request: &SyncRequest, stdout: &mut impl Write) ->
         }
     };
 
-    let (transport, store) = super::compose(group.repo())?;
-    let (snapshot, reference) =
-        resolve::snapshot(group.repo(), &group.source(), &transport, &store)?;
+    let manifest = std::fs::read_to_string(Path::new(LABELS_PATH)).map_err(|err| {
+        if err.kind() == std::io::ErrorKind::NotFound {
+            Error::LabelManifest {
+                reason: format!(
+                    "{LABELS_PATH} not found; run `standards init` or `standards update` first"
+                ),
+            }
+        } else {
+            Error::Io(err)
+        }
+    })?;
+    let labels = labels::parse_manifest(&manifest)?;
 
-    let manifest = snapshot.read(LABELS_PATH)?;
-    let core = labels::parse_manifest(&manifest)?;
-    let local = if target.load_local {
-        labels::load_local_config(std::path::Path::new("."))?
-    } else {
-        writeln!(
-            stdout,
-            "local config omitted for explicitly named remote repository"
-        )?;
-        labels::LocalConfig::default()
-    };
-    let managed = labels::effective_labels(&core, &local)?;
-    let selected = select_labels(&managed, request.all);
-
-    if selected.is_empty() {
+    if labels.is_empty() {
         return Err(Error::LabelManifest {
-            reason: if request.all {
-                "the manifest contains no labels".to_string()
-            } else {
-                format!(
-                    "no labels marked with `{}` were found in {LABELS_PATH}",
-                    labels::AILURA_MARKER
-                )
-            },
+            reason: format!("{LABELS_PATH} contains no labels"),
         });
     }
 
-    let core_count = managed.len().saturating_sub(local.extensions.len());
+    let local = labels::LocalConfig::default();
+    let managed = labels.clone();
+    let selected = plan::select_labels(&labels, request.all);
+
+    if selected.is_empty() {
+        return Err(Error::LabelManifest {
+            reason: format!(
+                "no labels marked with `{}` were found in {LABELS_PATH}",
+                labels::AILURA_MARKER
+            ),
+        });
+    }
+
     writeln!(
         stdout,
-        "managed: {core_count} core, {} dropped, {} override(s), {} extension(s)",
-        local.drops.len(),
-        local.overrides.len(),
-        local.extensions.len()
-    )?;
-    writeln!(
-        stdout,
-        "syncing {} label(s) from {}@{} to {}",
+        "syncing {} label(s) from {} to {}",
         selected.len(),
-        group.repo(),
-        reference,
+        LABELS_PATH,
         target.repo
     )?;
 
@@ -105,7 +101,7 @@ pub fn run(group: &Standards, request: &SyncRequest, stdout: &mut impl Write) ->
         &mut GhLabelRemote,
         SyncExecution {
             repo: &target.repo,
-            core: &core,
+            core: &labels,
             local: &local,
             managed: &managed,
             selected: &selected,

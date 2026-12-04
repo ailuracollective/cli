@@ -1,4 +1,5 @@
 use serde::Deserialize;
+use toml_edit::DocumentMut;
 
 use crate::Error;
 
@@ -15,25 +16,109 @@ struct ManifestEntry {
     description: Option<String>,
 }
 
-/// Parses labels from the standard's `labels.yml` manifest.
-///
-/// The file is plain YAML: a sequence of maps with `name`, `color`, and
-/// `description` string fields, using the same parser as the repository-local
-/// customization file. The published manifest quotes every color and
-/// description, so strict YAML is the expected input.
+/// Parses labels from the standard's YAML `labels.yml` manifest.
 pub fn parse_manifest(text: &str) -> Result<Vec<Label>, Error> {
     let raw: Option<Vec<ManifestEntry>> =
         serde_yaml_ng::from_str(text).map_err(|err| Error::LabelManifest {
             reason: format!("YAML error: {err}"),
         })?;
 
+    parse_entries(raw.unwrap_or_default(), "a label entry")
+}
+
+/// Parses labels from the standard's TOML `labels.toml` manifest.
+///
+/// Expected shape:
+/// ```toml
+/// [[labels]]
+/// name = "type:bug"
+/// color = "D73A4A"
+/// description = "[Ailura] Something is not working as expected."
+/// ```
+pub fn parse_toml_manifest(text: &str) -> Result<Vec<Label>, Error> {
+    let doc: DocumentMut = text.parse().map_err(|err| Error::LabelManifest {
+        reason: format!("TOML error: {err}"),
+    })?;
+
+    let Some(item) = doc.get("labels") else {
+        return Ok(Vec::new());
+    };
+
+    let tables = item
+        .as_array_of_tables()
+        .ok_or_else(|| Error::LabelManifest {
+            reason: "labels.toml: `labels` must be an array of tables ([[labels]])".to_string(),
+        })?;
+
     let mut labels = Vec::new();
-    for entry in raw.unwrap_or_default() {
+    for table in tables.iter() {
+        let name = table
+            .get("name")
+            .and_then(|v| v.as_str())
+            .filter(|name| !name.trim().is_empty())
+            .ok_or_else(|| Error::LabelManifest {
+                reason: "labels.toml: a label entry has no name".to_string(),
+            })?;
+        let color =
+            table
+                .get("color")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| Error::LabelManifest {
+                    reason: format!("labels.toml: label '{name}' is missing a color"),
+                })?;
+        let description = table
+            .get("description")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| Error::LabelManifest {
+                reason: format!("labels.toml: label '{name}' is missing a description"),
+            })?;
+        labels.push(Label {
+            name: name.to_string(),
+            color: color.to_string(),
+            description: description.to_string(),
+        });
+    }
+    Ok(labels)
+}
+
+/// Read canonical labels from the selected Standards revision.
+pub fn load_canonical_labels(
+    snapshot: &crate::version::snapshot::Snapshot,
+) -> Result<Vec<Label>, Error> {
+    let toml_path = ".ailura/standards/labels.toml";
+    let text = snapshot.read(toml_path)?;
+    parse_toml_manifest(&text)
+}
+
+/// Render labels as consolidated `.github/labels.yml`.
+pub fn render_yaml(labels: &[Label]) -> String {
+    let mut out = String::new();
+    for (i, label) in labels.iter().enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
+        out.push_str(&format!(
+            "- name: \"{}\"\n  color: \"{}\"\n  description: \"{}\"\n",
+            yaml_escape(&label.name),
+            yaml_escape(&label.color),
+            yaml_escape(&label.description),
+        ));
+    }
+    out
+}
+
+fn yaml_escape(value: &str) -> String {
+    value.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+fn parse_entries(raw: Vec<ManifestEntry>, context: &str) -> Result<Vec<Label>, Error> {
+    let mut labels = Vec::new();
+    for entry in raw {
         let name = entry
             .name
             .filter(|name| !name.trim().is_empty())
             .ok_or_else(|| Error::LabelManifest {
-                reason: "a label entry has no name".to_string(),
+                reason: format!("{context} has no name"),
             })?;
         let color = entry.color.ok_or_else(|| Error::LabelManifest {
             reason: format!("label '{name}' is missing a color"),
@@ -53,7 +138,7 @@ pub fn parse_manifest(text: &str) -> Result<Vec<Label>, Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_manifest;
+    use super::*;
 
     #[test]
     fn parses_the_standard_manifest_shape() {
@@ -78,6 +163,31 @@ mod tests {
             "[Ailura] Something is not working as expected."
         );
         assert_eq!(labels[1].name, "ai:trigger");
+    }
+
+    #[test]
+    fn parses_toml_labels() {
+        let manifest = r#"
+[[labels]]
+name = "type:bug"
+color = "D73A4A"
+description = "[Ailura] Something is not working as expected."
+"#;
+        let labels = parse_toml_manifest(manifest).expect("parse");
+        assert_eq!(labels.len(), 1);
+        assert_eq!(labels[0].name, "type:bug");
+    }
+
+    #[test]
+    fn renders_yaml() {
+        let labels = vec![Label {
+            name: "type:bug".to_string(),
+            color: "D73A4A".to_string(),
+            description: "[Ailura] Bug".to_string(),
+        }];
+        let yaml = render_yaml(&labels);
+        assert!(yaml.contains("- name: \"type:bug\""));
+        assert!(yaml.contains("color: \"D73A4A\""));
     }
 
     #[test]

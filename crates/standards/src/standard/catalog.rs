@@ -65,12 +65,6 @@ pub(crate) const ARTIFACTS: &[Artifact] = &[
         handling: Handling::Verbatim,
     },
     Artifact {
-        path: ".github/labels.yml",
-        dir: false,
-        gate: Gate::Always,
-        handling: Handling::Verbatim,
-    },
-    Artifact {
         path: POLICY,
         dir: false,
         gate: Gate::Policy,

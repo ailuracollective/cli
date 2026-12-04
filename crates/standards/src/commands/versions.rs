@@ -33,7 +33,8 @@ pub fn run(
 
 /// `standards versions`: what is stored locally. Works without network access.
 pub fn local(store: &Store, repo: &str, stdout: &mut impl Write) -> Result<(), Error> {
-    let versions = store.for_repository(repo)?.installed()?;
+    let repo_store = store.for_repository(repo)?;
+    let versions = repo_store.installed()?;
 
     if versions.is_empty() {
         writeln!(
@@ -45,7 +46,15 @@ pub fn local(store: &Store, repo: &str, stdout: &mut impl Write) -> Result<(), E
 
     writeln!(stdout, "local versions in {}", store.root().display())?;
     for version in versions {
-        writeln!(stdout, "  {version}")?;
+        let commit = repo_store
+            .cached_with_commit(&version)?
+            .map(|(_, c)| c)
+            .unwrap_or_default();
+        if commit.is_empty() {
+            writeln!(stdout, "  {version}")?;
+        } else {
+            writeln!(stdout, "  {version} ({commit})")?;
+        }
     }
     Ok(())
 }
@@ -102,14 +111,20 @@ pub fn download(
     };
 
     match ensure(transport, store, &reference, refresh)? {
-        Provisioned::Reused(directory) => writeln!(
+        Provisioned::Reused {
+            path: directory,
+            commit,
+        } => writeln!(
             stdout,
-            "{reference} is already stored in {}",
+            "{reference} is already stored in {} (commit: {commit})",
             directory.display()
         )?,
-        Provisioned::Downloaded(directory) => writeln!(
+        Provisioned::Downloaded {
+            path: directory,
+            commit,
+        } => writeln!(
             stdout,
-            "downloaded {reference} into {}",
+            "downloaded {reference} into {} (commit: {commit})",
             directory.display()
         )?,
     }
@@ -223,7 +238,7 @@ mod tests {
         local(&store, "ACME/Std", &mut stdout).expect("list");
 
         let text = String::from_utf8(stdout).unwrap();
-        assert!(text.ends_with("  release/1.0\n  v0.5.0\n"), "{text}");
+        assert!(text.ends_with("  release/1.0 (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)\n  v0.5.0 (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)\n"), "{text}");
     }
 
     #[test]

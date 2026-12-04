@@ -1,6 +1,8 @@
 pub mod artifacts;
 pub mod init;
+pub mod lock;
 pub mod sync;
+pub mod update;
 pub mod versions;
 
 use crate::{Error, GitHub, Store};

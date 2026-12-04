@@ -15,7 +15,7 @@ pub use cli::{
     Command as Subcommand, DEFAULT_REPO, InitRequest, Standards as Group, SyncRequest, SyncTarget,
     VersionsIntent, VersionsRequest,
 };
-pub use commands::artifacts::STANDARD_PATH;
+
 pub use standard::adoption::{Adoption, CodeownersMode};
 pub use standard::config::{Config, FILE_NAMES};
 pub use standard::labels::{
@@ -132,6 +132,8 @@ fn execute(group: &Standards, stdout: &mut impl Write) -> Result<(), Error> {
         Command::Show { path } => commands::artifacts::show(group, path, stdout),
         Command::Versions(request) => commands::versions::run(group, request, stdout),
         Command::Init(request) => commands::init::run(group, request, stdout),
+        Command::Update(request) => commands::update::run(group, request, stdout),
+        Command::Lock(request) => commands::lock::run(group, request, stdout),
         Command::Sync(request) => commands::sync::run(group, request, stdout),
     }
 }

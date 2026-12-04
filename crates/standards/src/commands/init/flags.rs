@@ -1,10 +1,12 @@
 use crate::Error;
-use crate::cli::InitRequest;
 use crate::commands::init::owners;
 use crate::standard::adoption::{Adoption, CodeownersMode};
 
 /// Folds every explicit flag onto the adoption. A flag wins over the record.
-pub(super) fn fold(adoption: &mut Adoption, request: &InitRequest) -> Result<(), Error> {
+pub(crate) fn fold_common(
+    adoption: &mut Adoption,
+    request: &crate::standard::engine::CommonRequest,
+) -> Result<(), Error> {
     if request.no_codeowners {
         adoption.codeowners = CodeownersMode::Skip;
     } else if !request.codeowners.is_empty() {
@@ -41,8 +43,9 @@ pub(super) fn fold(adoption: &mut Adoption, request: &InitRequest) -> Result<(),
 mod tests {
     use std::fs;
 
-    use super::fold;
+    use super::fold_common;
     use crate::cli::InitRequest;
+    use crate::standard::engine::CommonRequest;
     use crate::standard::adoption::{Adoption, CodeownersMode};
     use crate::standard::config::Config;
     use crate::test_support::TempDir;
@@ -77,7 +80,7 @@ mod tests {
     fn an_empty_record_yields_the_documented_defaults() {
         let temp = TempDir::new();
         let (_config, mut adoption) = adoption_from(&temp);
-        fold(&mut adoption, &request()).expect("flags");
+        fold_common(&mut adoption, &CommonRequest::from(&request())).expect("flags");
 
         assert!(adoption.policy, "the gate defaults on");
         assert!(!adoption.status_comment);
@@ -97,7 +100,7 @@ mod tests {
         .expect("write");
 
         let (_config, mut adoption) = adoption_from(&temp);
-        fold(&mut adoption, &request()).expect("flags");
+        fold_common(&mut adoption, &CommonRequest::from(&request())).expect("flags");
 
         assert!(!adoption.policy, "a previous decision must survive");
         assert!(adoption.status_comment);
@@ -123,7 +126,7 @@ mod tests {
         request.no_conventions = true;
         request.comment_author = Some("Bot".to_string());
 
-        fold(&mut adoption, &request).expect("flags");
+        fold_common(&mut adoption, &CommonRequest::from(&request)).expect("flags");
 
         assert_eq!(
             adoption.codeowners,
@@ -144,7 +147,7 @@ mod tests {
         let mut request = request();
         request.codeowners = vec!["acme/core".to_string()];
 
-        let err = fold(&mut adoption, &request).expect_err("must be rejected");
+        let err = fold_common(&mut adoption, &CommonRequest::from(&request)).expect_err("must be rejected");
         assert!(err.to_string().contains("acme/core"), "{err}");
     }
 }

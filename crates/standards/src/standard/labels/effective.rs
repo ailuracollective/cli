@@ -75,6 +75,81 @@ fn with_marker(description: &str, marker: &str) -> String {
     }
 }
 
+/// Reserved label families that repository extensions must not claim without
+/// an explicit authorized deviation.
+pub const RESERVED_FAMILIES: &[&str] = &[
+    "type:",
+    "status:",
+    "complexity:",
+    "scope:",
+    "priority:",
+    "ai:",
+    "release:",
+];
+
+/// Detect collisions between canonical labels/reserved families and local config.
+/// Returns human-readable collision/deviation reports.
+pub fn detect_collisions(core: &[Label], local: &LocalConfig) -> Vec<String> {
+    let mut issues = Vec::new();
+
+    for ext in &local.extensions {
+        if core.iter().any(|c| same_name(&c.name, &ext.name)) {
+            issues.push(format!(
+                "extension '{}' collides with a canonical label",
+                ext.name
+            ));
+        }
+        for family in RESERVED_FAMILIES {
+            if ext
+                .name
+                .to_ascii_lowercase()
+                .starts_with(&family.to_ascii_lowercase())
+                && !core.iter().any(|c| same_name(&c.name, &ext.name))
+            {
+                // An extension in a reserved family that is not a canonical label
+                // is a collision with the reserved family namespace.
+                issues.push(format!(
+                    "extension '{}' collides with reserved family '{}'",
+                    ext.name,
+                    family.trim_end_matches(':')
+                ));
+            }
+        }
+    }
+
+    // Duplicate extension names (case-insensitive)
+    for (i, ext) in local.extensions.iter().enumerate() {
+        if local.extensions[..i]
+            .iter()
+            .any(|other| same_name(&other.name, &ext.name))
+        {
+            issues.push(format!("duplicate extension '{}'", ext.name));
+        }
+    }
+
+    // Overrides must reference canonical labels
+    for ov in &local.overrides {
+        if !core.iter().any(|c| same_name(&c.name, &ov.name)) {
+            issues.push(format!(
+                "label-override references unknown canonical label '{}'",
+                ov.name
+            ));
+        }
+    }
+
+    // Drops must reference canonical labels
+    for drop in &local.drops {
+        if !core.iter().any(|c| same_name(&c.name, drop)) {
+            issues.push(format!(
+                "drop references unknown canonical label '{}'",
+                drop
+            ));
+        }
+    }
+
+    issues
+}
+
 /// Returns remote names outside the complete effective managed set.
 pub fn unmanaged_label_names(remote: &[String], managed: &[Label]) -> Vec<String> {
     remote

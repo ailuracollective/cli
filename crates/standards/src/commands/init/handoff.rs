@@ -4,7 +4,6 @@ use std::process::{Command, Stdio};
 use inquire::Select;
 
 use crate::Error;
-use crate::cli::InitRequest;
 use crate::version::snapshot::Snapshot;
 
 /// The prompt the standard ships for the part a literal copy cannot do.
@@ -29,12 +28,12 @@ pub(super) enum Delivery {
 }
 
 /// Shows, copies, or ignores the adoption's remaining work.
-pub(super) fn emit(
+pub(crate) fn emit_common(
     snapshot: &Snapshot,
-    request: &InitRequest,
+    request: &crate::standard::engine::CommonRequest,
     stdout: &mut impl Write,
 ) -> Result<(), Error> {
-    let delivery = match decided_by_flags(request) {
+    let delivery = match decided_by_flags_common(request) {
         Some(delivery) => delivery,
         None => ask()?,
     };
@@ -68,7 +67,7 @@ pub(super) fn emit(
 }
 
 /// A flag answers the question; only an explicit one silences the prompt.
-fn decided_by_flags(request: &InitRequest) -> Option<Delivery> {
+fn decided_by_flags_common(request: &crate::standard::engine::CommonRequest) -> Option<Delivery> {
     if request.no_handoff {
         Some(Delivery::Nothing)
     } else if request.clipboard {
@@ -175,8 +174,9 @@ fn copy_with(text: &str, writers: &[Writer]) -> Result<(), String> {
 mod tests {
     use std::fs;
 
-    use super::{Delivery, HANDOFF, decided_by_flags, emit};
+    use super::{Delivery, HANDOFF, decided_by_flags_common, emit_common};
     use crate::cli::InitRequest;
+    use crate::standard::engine::CommonRequest;
     use crate::test_support::TempDir;
     use crate::version::snapshot::Snapshot;
 
@@ -212,14 +212,14 @@ mod tests {
     #[test]
     fn a_flag_answers_the_question() {
         let mut request = request();
-        assert_eq!(decided_by_flags(&request), Some(Delivery::Console));
+        assert_eq!(decided_by_flags_common(&CommonRequest::from(&request)), Some(Delivery::Console));
 
         request.clipboard = true;
-        assert_eq!(decided_by_flags(&request), Some(Delivery::Clipboard));
+        assert_eq!(decided_by_flags_common(&CommonRequest::from(&request)), Some(Delivery::Clipboard));
 
         request.no_handoff = true;
         assert_eq!(
-            decided_by_flags(&request),
+            decided_by_flags_common(&CommonRequest::from(&request)),
             Some(Delivery::Nothing),
             "an explicit no-handoff wins over clipboard"
         );
@@ -230,7 +230,7 @@ mod tests {
         let mut request = request();
         request.non_interactive = false;
 
-        assert_eq!(decided_by_flags(&request), None);
+        assert_eq!(decided_by_flags_common(&CommonRequest::from(&request)), None);
     }
 
     #[test]
@@ -238,7 +238,7 @@ mod tests {
         let (_temp, snapshot) = snapshot_with_handoff("# Finish the adoption\n");
         let mut stdout = Vec::new();
 
-        emit(&snapshot, &request(), &mut stdout).expect("emit");
+        emit_common(&snapshot, &CommonRequest::from(&request()), &mut stdout).expect("emit");
 
         assert_eq!(
             String::from_utf8(stdout).unwrap(),
@@ -252,7 +252,7 @@ mod tests {
         let snapshot = Snapshot::new("acme/standards@v0.1.0", temp.path().to_path_buf());
         let mut stdout = Vec::new();
 
-        emit(&snapshot, &request(), &mut stdout).expect("emit");
+        emit_common(&snapshot, &CommonRequest::from(&request()), &mut stdout).expect("emit");
 
         let text = String::from_utf8(stdout).unwrap();
         assert!(text.contains("no handoff prompt"), "{text}");
@@ -265,7 +265,7 @@ mod tests {
         request.no_handoff = true;
         let mut stdout = Vec::new();
 
-        emit(&snapshot, &request, &mut stdout).expect("emit");
+        emit_common(&snapshot, &CommonRequest::from(&request), &mut stdout).expect("emit");
 
         assert!(stdout.is_empty());
     }

@@ -48,15 +48,19 @@ pub enum Command {
     /// Adopt the standard here: install its artifacts and record the adoption.
     Init(InitRequest),
 
-    /// Sync standard labels and `.github/standards.local.yml` customizations.
+    /// Update an existing adoption while preserving local configuration and
+    /// authorized deviations.
+    Update(UpdateRequest),
+
+    /// Finalize the adoption record after implementation and required
+    /// adaptations are completed.
+    Lock(LockRequest),
+
+    /// Sync standard labels from the repository's final `.github/labels.yml`.
     ///
     /// By default, core `[Ailura]` labels and repository extensions are synced.
-    /// Local overrides replace core colors or descriptions, and drops remove
-    /// core labels from the managed set. Existing labels are updated in place.
-    /// Remote labels are never deleted without `--delete-unmanaged` and
-    /// confirmation. When an explicit target differs from the current origin,
-    /// `--target current|named` resolves the ambiguity; `named` ignores local
-    /// configuration completely.
+    /// Existing labels are updated in place. Remote labels are never deleted
+    /// without `--delete-unmanaged` and confirmation.
     Sync(SyncRequest),
 }
 
@@ -191,14 +195,92 @@ pub struct InitRequest {
     /// Do not offer the handoff prompt at the end of the run.
     #[arg(long)]
     pub no_handoff: bool,
+
+}
+
+/// Flags accepted by `standards update`.
+#[derive(Debug, clap::Args)]
+pub struct UpdateRequest {
+    /// Repository to update.
+    #[arg(long, value_name = "DIR", default_value = ".")]
+    pub path: std::path::PathBuf,
+
+    /// Ask nothing; take every decision from flags.
+    #[arg(long)]
+    pub non_interactive: bool,
+
+    /// CODEOWNERS owners, comma separated. Omit to keep the existing file.
+    #[arg(long, value_name = "OWNERS", value_delimiter = ',')]
+    pub codeowners: Vec<String>,
+
+    /// Never write CODEOWNERS.
+    #[arg(long, conflicts_with = "codeowners")]
+    pub no_codeowners: bool,
+
+    /// Do not install the policy gate.
+    #[arg(long)]
+    pub no_policy: bool,
+
+    /// Enable the pull-request status comment, which needs a token secret.
+    #[arg(long)]
+    pub status_comment: bool,
+
+    /// Login that posts the status comment.
+    #[arg(long, value_name = "LOGIN")]
+    pub comment_author: Option<String>,
+
+    /// Name of the repository secret holding the comment token.
+    #[arg(long, value_name = "SECRET")]
+    pub comment_token: Option<String>,
+
+    /// Record that the repository uses Release Please.
+    #[arg(long)]
+    pub release: bool,
+
+    /// Record that the repository deploys.
+    #[arg(long)]
+    pub deploy: bool,
+
+    /// Do not copy the organization conventions.
+    #[arg(long)]
+    pub no_conventions: bool,
+
+    /// Show what would be written without touching anything.
+    #[arg(long)]
+    pub dry_run: bool,
+
+    /// Overwrite files that differ from the standard.
+    #[arg(long)]
+    pub force: bool,
+
+    /// Copy the handoff prompt to the clipboard instead of asking.
+    #[arg(long, conflicts_with = "no_handoff")]
+    pub clipboard: bool,
+
+    /// Do not offer the handoff prompt at the end of the run.
+    #[arg(long)]
+    pub no_handoff: bool,
+
+}
+
+/// Flags accepted by `standards lock`.
+#[derive(Debug, clap::Args)]
+pub struct LockRequest {
+    /// Repository whose adoption should be finalized.
+    #[arg(long, value_name = "DIR", default_value = ".")]
+    pub path: std::path::PathBuf,
+
+    /// Show what would be written without touching anything.
+    #[arg(long)]
+    pub dry_run: bool,
 }
 
 /// Which repository wins when an explicit name differs from the current origin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum SyncTarget {
-    /// Use the current origin and load `.github/standards.local.yml`.
+    /// Use the current origin repository.
     Current,
-    /// Use the explicitly named repository and omit local configuration.
+    /// Use the explicitly named repository.
     Named,
 }
 
@@ -262,7 +344,7 @@ pub struct SyncRequest {
 
     /// Resolve a mismatch between OWNER/NAME and the current repository's origin.
     ///
-    /// `current` loads local configuration; `named` omits it completely.
+    /// `current` uses the current origin; `named` uses the explicitly named repository.
     #[arg(long, value_enum, value_name = "current|named", requires = "repo")]
     pub target: Option<SyncTarget>,
 
@@ -354,7 +436,7 @@ mod tests {
         let help = sync.render_long_help().to_string();
         assert!(help.contains("--delete-unmanaged"), "{help}");
         assert!(help.contains("DESTRUCTIVE"), "{help}");
-        assert!(help.contains("standards.local.yml"), "{help}");
+        assert!(help.contains(".github/labels.yml"), "{help}");
         assert!(help.contains("--yes"), "{help}");
         assert!(help.contains("--target"), "{help}");
         assert!(help.contains("--keep"), "{help}");

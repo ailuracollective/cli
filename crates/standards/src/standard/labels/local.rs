@@ -1,12 +1,8 @@
-use std::fs;
-use std::io::ErrorKind;
-use std::path::Path;
-
 use serde::Deserialize;
 
 use crate::Error;
 
-use super::{LOCAL_CONFIG_PATH, Label, local_error, same_name};
+use super::{Label, local_error, same_name};
 
 /// Repository-specific changes to the standard's core label set.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -28,15 +24,6 @@ pub struct LabelOverride {
 pub enum OverrideField {
     Color,
     Description,
-}
-
-/// Loads repository customizations, treating a missing file as no changes.
-pub fn load_local_config(root: &Path) -> Result<LocalConfig, Error> {
-    match fs::read_to_string(root.join(LOCAL_CONFIG_PATH)) {
-        Ok(text) => parse_local_config(&text),
-        Err(err) if err.kind() == ErrorKind::NotFound => Ok(LocalConfig::default()),
-        Err(err) => Err(Error::Io(err)),
-    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -185,11 +172,7 @@ fn valid_color(value: &str, context: &str) -> Result<String, Error> {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-
-    use crate::test_support::TempDir;
-
-    use super::{LocalConfig, load_local_config, parse_local_config};
+    use super::{LocalConfig, parse_local_config};
 
     #[test]
     fn parses_repository_label_customizations() {
@@ -236,34 +219,11 @@ unrelated-section:
     }
 
     #[test]
-    fn a_missing_local_config_has_no_customizations() {
-        let temp = TempDir::new();
-        let config = load_local_config(temp.path()).expect("load missing config");
-        assert!(config.extensions.is_empty());
-        assert!(config.overrides.is_empty());
-        assert!(config.drops.is_empty());
-    }
-
-    #[test]
     fn an_empty_yaml_document_has_no_customizations() {
         assert_eq!(
             parse_local_config("").expect("empty YAML"),
             LocalConfig::default()
         );
-    }
-
-    #[test]
-    fn reads_local_config_from_the_repository_github_directory() {
-        let temp = TempDir::new();
-        fs::create_dir(temp.path().join(".github")).expect("create .github");
-        fs::write(
-            temp.path().join(".github/standards.local.yml"),
-            "drops:\n  - name: type:legacy\n    reason: unused\n",
-        )
-        .expect("write local config");
-
-        let config = load_local_config(temp.path()).expect("load local config");
-        assert_eq!(config.drops, vec!["type:legacy"]);
     }
 
     #[test]

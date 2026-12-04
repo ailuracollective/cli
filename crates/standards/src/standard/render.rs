@@ -164,8 +164,7 @@ fn token_ref(secret: &str) -> String {
 fn replace_value(line: &str, key: &str, value: &str) -> Option<String> {
     let trimmed = line.trim_start();
     let indent = &line[..line.len() - trimmed.len()];
-    let rest = trimmed.strip_prefix(key)?.strip_prefix(':')?;
-    let _ = rest;
+    trimmed.strip_prefix(key)?.strip_prefix(':')?;
     Some(format!("{indent}{key}: {value}"))
 }
 
@@ -179,7 +178,7 @@ mod tests {
     use crate::version::snapshot::Snapshot;
 
     fn adoption_with_policy() -> Adoption {
-        let mut a = Adoption {
+        Adoption {
             version: String::new(),
             repo: "acme/standards".to_string(),
             codeowners: CodeownersMode::Keep,
@@ -190,9 +189,7 @@ mod tests {
             release: "none".to_string(),
             deploy: false,
             conventions: false,
-        };
-        let _ = &mut a;
-        a
+        }
     }
 
     fn populate_always(temp: &TempDir) {

@@ -10,9 +10,9 @@ mod manifest;
 mod protect;
 mod remote;
 
-pub use effective::{case_mismatches, effective_labels, unmanaged_label_names};
-pub use local::{LocalConfig, OverrideField, load_local_config};
-pub use manifest::parse_manifest;
+pub use effective::{case_mismatches, detect_collisions, effective_labels, unmanaged_label_names};
+pub use local::{LabelOverride, LocalConfig, OverrideField, parse_local_config};
+pub use manifest::{load_canonical_labels, parse_manifest, render_yaml};
 pub use protect::{deletion_limit, deletion_plan, deletion_threshold_exceeded};
 pub use remote::{delete_unmanaged_with_keep, list_remote_labels, sync};
 
@@ -23,9 +23,6 @@ pub const AILURA_MARKER: &str = "[Ailura]";
 
 /// Marker added to repo-customized Ailura extensions when they lack one.
 pub const AILURA_CUSTOM_MARKER: &str = "[Ailura][*]";
-
-/// Repository-local label customizations, relative to the repository root.
-pub const LOCAL_CONFIG_PATH: &str = ".github/standards.local.yml";
 
 /// A GitHub label as declared in a labels manifest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

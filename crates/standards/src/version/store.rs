@@ -128,8 +128,18 @@ impl RepositoryStore {
     }
 
     pub(crate) fn cached(&self, reference: &str) -> Result<Option<PathBuf>, Error> {
+        Ok(self.cached_with_commit(reference)?.map(|(path, _)| path))
+    }
+
+    pub(crate) fn cached_with_commit(
+        &self,
+        reference: &str,
+    ) -> Result<Option<(PathBuf, String)>, Error> {
         match fs::read_to_string(self.alias_path(reference)) {
-            Ok(commit) => Ok(self.object(&commit)),
+            Ok(commit) => {
+                let commit = commit.trim().to_ascii_lowercase();
+                Ok(self.object(&commit).map(|path| (path, commit)))
+            }
             Err(err) if err.kind() == ErrorKind::NotFound => Ok(None),
             Err(err) => Err(err.into()),
         }

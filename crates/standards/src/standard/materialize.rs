@@ -13,6 +13,7 @@ pub struct Report {
     pub updated: usize,
     pub unchanged: usize,
     pub conflicts: Vec<String>,
+    pub applied: Vec<String>,
 }
 
 impl Report {
@@ -59,6 +60,24 @@ impl Plan {
             .map(|entry| entry.path.as_str())
             .collect()
     }
+
+    /// Inject or replace a generated file in the plan.
+    pub fn inject(&mut self, path: String, bytes: Vec<u8>) {
+        let state = match fs::read(self.target.join(&path)) {
+            Ok(existing) if existing == bytes => State::Same,
+            Ok(_) => State::Differs,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => State::Missing,
+            Err(_) => State::Differs,
+        };
+        if let Some(entry) = self.entries.iter_mut().find(|e| e.path == path) {
+            entry.bytes = bytes;
+            entry.state = state;
+        } else {
+            self.entries.push(Planned { path, bytes, state });
+            self.entries.sort_by(|l, r| l.path.cmp(&r.path));
+        }
+    }
+
 }
 
 /// Builds the plan without touching the target.
@@ -94,7 +113,7 @@ pub fn apply(
     plan: Plan,
     overwrite: bool,
     dry_run: bool,
-    stdout: &mut impl Write,
+    stdout: &mut (impl Write + ?Sized),
 ) -> Result<Report, Error> {
     let mut report = Report::default();
     let blocked = !dry_run
@@ -126,6 +145,7 @@ pub fn apply(
                     }
                     fs::write(&destination, &entry.bytes)?;
                 }
+                report.applied.push(entry.path.clone());
                 if matches!(action, Action::Create) {
                     report.created += 1;
                 } else {
@@ -224,7 +244,7 @@ mod tests {
 
     #[test]
     fn creates_missing_artifacts() {
-        let (_version, snapshot) = snapshot_with(&[(".github/labels.yml", "- name: bug\n")]);
+        let (_version, snapshot) = snapshot_with(&[(".github/CONTRACT.yml", "contract: true\n")]);
         let repo = TempDir::new();
         let mut stdout = Vec::new();
 
@@ -241,14 +261,14 @@ mod tests {
         assert_eq!(report.created, 1);
         assert!(report.is_clean());
         assert_eq!(
-            fs::read_to_string(repo.path().join(".github/labels.yml")).unwrap(),
-            "- name: bug\n"
+            fs::read_to_string(repo.path().join(".github/CONTRACT.yml")).unwrap(),
+            "contract: true\n"
         );
     }
 
     #[test]
     fn is_idempotent() {
-        let (_version, snapshot) = snapshot_with(&[(".github/labels.yml", "same\n")]);
+        let (_version, snapshot) = snapshot_with(&[(".github/CONTRACT.yml", "same\n")]);
         let repo = TempDir::new();
         let mut stdout = Vec::new();
 
@@ -278,10 +298,10 @@ mod tests {
 
     #[test]
     fn never_overwrites_a_different_file_without_force() {
-        let (_version, snapshot) = snapshot_with(&[(".github/labels.yml", "standard\n")]);
+        let (_version, snapshot) = snapshot_with(&[(".github/CONTRACT.yml", "standard\n")]);
         let repo = TempDir::new();
         fs::create_dir_all(repo.path().join(".github")).expect("mkdir");
-        fs::write(repo.path().join(".github/labels.yml"), "local\n").expect("write");
+        fs::write(repo.path().join(".github/CONTRACT.yml"), "local\n").expect("write");
         let mut stdout = Vec::new();
 
         let report = run(
@@ -294,9 +314,9 @@ mod tests {
         )
         .expect("apply");
 
-        assert_eq!(report.conflicts, vec![".github/labels.yml".to_string()]);
+        assert_eq!(report.conflicts, vec![".github/CONTRACT.yml".to_string()]);
         assert_eq!(
-            fs::read_to_string(repo.path().join(".github/labels.yml")).unwrap(),
+            fs::read_to_string(repo.path().join(".github/CONTRACT.yml")).unwrap(),
             "local\n",
             "a local customization must survive"
         );
@@ -306,12 +326,12 @@ mod tests {
     fn an_unresolved_conflict_prevents_all_writes() {
         let (_version, snapshot) = snapshot_with(&[
             (".github/CONTRACT.yml", "new\n"),
-            (".github/labels.yml", "standard\n"),
+            (".github/ISSUE_STANDARD.md", "standard\n"),
         ]);
         let repo = TempDir::new();
-        let labels = repo.path().join(".github/labels.yml");
-        fs::create_dir_all(labels.parent().unwrap()).unwrap();
-        fs::write(&labels, "local\n").unwrap();
+        let conflict = repo.path().join(".github/ISSUE_STANDARD.md");
+        fs::create_dir_all(conflict.parent().unwrap()).unwrap();
+        fs::write(&conflict, "local\n").unwrap();
         let mut stdout = Vec::new();
 
         let report = run(
@@ -324,10 +344,10 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(report.conflicts, [".github/labels.yml"]);
+        assert_eq!(report.conflicts, [".github/ISSUE_STANDARD.md"]);
         assert_eq!(report.created, 0);
         assert!(!repo.path().join(".github/CONTRACT.yml").exists());
-        assert_eq!(fs::read_to_string(labels).unwrap(), "local\n");
+        assert_eq!(fs::read_to_string(conflict).unwrap(), "local\n");
         assert!(String::from_utf8(stdout).unwrap().contains("skipped"));
     }
 
@@ -335,12 +355,12 @@ mod tests {
     fn a_conflicted_dry_run_still_previews_missing_artifacts() {
         let (_version, snapshot) = snapshot_with(&[
             (".github/CONTRACT.yml", "contract\n"),
-            (".github/labels.yml", "upstream\n"),
+            (".github/ISSUE_STANDARD.md", "upstream\n"),
         ]);
         let repo = TempDir::new();
-        let labels = repo.path().join(".github/labels.yml");
-        fs::create_dir_all(labels.parent().unwrap()).unwrap();
-        fs::write(&labels, "local\n").unwrap();
+        let conflict = repo.path().join(".github/ISSUE_STANDARD.md");
+        fs::create_dir_all(conflict.parent().unwrap()).unwrap();
+        fs::write(&conflict, "local\n").unwrap();
         let mut stdout = Vec::new();
 
         let report = run(
@@ -354,9 +374,9 @@ mod tests {
         .unwrap();
 
         assert_eq!(report.created, 1);
-        assert_eq!(report.conflicts, [".github/labels.yml"]);
+        assert_eq!(report.conflicts, [".github/ISSUE_STANDARD.md"]);
         assert!(!repo.path().join(".github/CONTRACT.yml").exists());
-        assert_eq!(fs::read(&labels).unwrap(), b"local\n");
+        assert_eq!(fs::read(&conflict).unwrap(), b"local\n");
         assert!(
             String::from_utf8(stdout)
                 .unwrap()
@@ -366,10 +386,10 @@ mod tests {
 
     #[test]
     fn force_overwrites_a_different_file() {
-        let (_version, snapshot) = snapshot_with(&[(".github/labels.yml", "standard\n")]);
+        let (_version, snapshot) = snapshot_with(&[(".github/CONTRACT.yml", "standard\n")]);
         let repo = TempDir::new();
         fs::create_dir_all(repo.path().join(".github")).expect("mkdir");
-        fs::write(repo.path().join(".github/labels.yml"), "local\n").expect("write");
+        fs::write(repo.path().join(".github/CONTRACT.yml"), "local\n").expect("write");
         let mut stdout = Vec::new();
 
         let report = run(
@@ -384,14 +404,14 @@ mod tests {
 
         assert_eq!(report.updated, 1);
         assert_eq!(
-            fs::read_to_string(repo.path().join(".github/labels.yml")).unwrap(),
+            fs::read_to_string(repo.path().join(".github/CONTRACT.yml")).unwrap(),
             "standard\n"
         );
     }
 
     #[test]
     fn a_dry_run_writes_nothing() {
-        let (_version, snapshot) = snapshot_with(&[(".github/labels.yml", "x\n")]);
+        let (_version, snapshot) = snapshot_with(&[(".github/CONTRACT.yml", "x\n")]);
         let repo = TempDir::new();
         let mut stdout = Vec::new();
 
@@ -412,7 +432,7 @@ mod tests {
     #[test]
     fn only_the_policy_workflow_is_installed() {
         let (_version, snapshot) = snapshot_with(&[
-            (".github/labels.yml", "x\n"),
+            (".github/CONTRACT.yml", "x\n"),
             (
                 POLICY,
                 &policy_workflow(true, "AiluraKitty", "AILURA_PR_COMPLIANCE_TOKEN"),
@@ -656,7 +676,7 @@ mod tests {
 
     #[test]
     fn an_artifact_the_version_no_longer_ships_is_skipped() {
-        let (_version, snapshot) = snapshot_with(&[(".github/labels.yml", "x\n")]);
+        let (_version, snapshot) = snapshot_with(&[(".github/CONTRACT.yml", "x\n")]);
         let repo = TempDir::new();
         let mut stdout = Vec::new();
 

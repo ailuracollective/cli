@@ -16,6 +16,7 @@ pub struct Entry {
 /// This is the only type commands read a version through: it owns both the
 /// filesystem root and the human readable origin, so nothing has to be cloned or
 /// modelled twice to print a header.
+#[derive(Debug)]
 pub struct Snapshot {
     origin: String,
     root: PathBuf,
