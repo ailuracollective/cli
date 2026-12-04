@@ -13,135 +13,13 @@ use toml_edit::{Array, DocumentMut, Item, Table, Value};
 
 use crate::Error;
 
+pub use crate::domain::manifest::{
+    Capability, Channel, Manifest, ModuleOptions, OptionValue, Project, Release, ReleaseMode,
+    ScalarValue, SCHEMA_VERSION, Source, validate_module_id, validate_option_key,
+};
+
 /// Repository-relative path to the declarative manifest.
 pub const PATH: &str = ".ailura/standards/manifest.toml";
-
-/// Supported manifest schema version.
-pub const SCHEMA_VERSION: i64 = 1;
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Manifest {
-    pub schema_version: i64,
-    pub modules: Vec<String>,
-    pub source: Source,
-    pub project: Project,
-    pub module_options: Vec<ModuleOptions>,
-    pub release: Release,
-    pub publish: Capability,
-    pub deploy: Capability,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Source {
-    pub channel: Channel,
-    pub version: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Channel {
-    Release,
-    Rolling,
-}
-
-impl Channel {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Release => "release",
-            Self::Rolling => "rolling",
-        }
-    }
-
-    fn parse(value: &str) -> Result<Self, String> {
-        match value {
-            "release" => Ok(Self::Release),
-            "rolling" => Ok(Self::Rolling),
-            other => Err(format!(
-                "source.channel must be \"release\" or \"rolling\", got \"{other}\""
-            )),
-        }
-    }
-}
-
-impl fmt::Display for Channel {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Project {
-    pub project_type: String,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct ModuleOptions {
-    pub module: String,
-    pub options: Vec<(String, OptionValue)>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum OptionValue {
-    Bool(bool),
-    String(String),
-    Integer(i64),
-    Float(f64),
-    Array(Vec<ScalarValue>),
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum ScalarValue {
-    Bool(bool),
-    String(String),
-    Integer(i64),
-    Float(f64),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Release {
-    pub mode: ReleaseMode,
-}
-
-impl Default for Release {
-    fn default() -> Self {
-        Self {
-            mode: ReleaseMode::Disabled,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ReleaseMode {
-    #[default]
-    Disabled,
-    Grouped,
-    Independent,
-}
-
-impl ReleaseMode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Disabled => "disabled",
-            Self::Grouped => "grouped",
-            Self::Independent => "independent",
-        }
-    }
-
-    fn parse(value: &str) -> Result<Self, String> {
-        match value {
-            "disabled" => Ok(Self::Disabled),
-            "grouped" => Ok(Self::Grouped),
-            "independent" => Ok(Self::Independent),
-            other => Err(format!(
-                "release.mode must be \"disabled\", \"grouped\", or \"independent\", got \"{other}\""
-            )),
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Capability {
-    pub enabled: bool,
-}
 
 /// A manifest loaded from disk, preserving the original document for round-trip.
 pub struct LoadedManifest {
@@ -173,9 +51,6 @@ impl Manifest {
         Ok(path)
     }
 
-    pub fn is_rolling(&self) -> bool {
-        self.source.channel == Channel::Rolling
-    }
 }
 
 fn manifest_error(path: &Path, reason: impl fmt::Display) -> Error {
@@ -259,22 +134,6 @@ fn parse_modules(item: &Item) -> Result<Vec<String>, String> {
     Ok(modules)
 }
 
-fn validate_module_id(id: &str) -> Result<(), String> {
-    if id.is_empty() {
-        return Err("module identifier must not be empty".to_string());
-    }
-    let ok = id
-        .bytes()
-        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
-        && id.split(['.', '-']).all(|segment| !segment.is_empty());
-    if !ok {
-        return Err(format!(
-            "invalid module identifier '{id}': expected lowercase ASCII alphanumeric segments separated by '.' or '-'"
-        ));
-    }
-    Ok(())
-}
-
 fn parse_source(table: &dyn toml_edit::TableLike) -> Result<Source, String> {
     let channel = table
         .get("channel")
@@ -289,92 +148,9 @@ fn parse_source(table: &dyn toml_edit::TableLike) -> Result<Source, String> {
                 .to_string(),
         ),
     };
-    match channel {
-        Channel::Release => {
-            let Some(ref v) = version else {
-                return Err(
-                    "source.version is required when source.channel is \"release\"".to_string(),
-                );
-            };
-            validate_version_constraint(v)?;
-        }
-        Channel::Rolling => {
-            if version.is_some() {
-                return Err(
-                    "source.version is forbidden when source.channel is \"rolling\"".to_string(),
-                );
-            }
-        }
-    }
-    Ok(Source { channel, version })
-}
-
-fn validate_version_constraint(value: &str) -> Result<(), String> {
-    let value = value.trim();
-    if value.is_empty() {
-        return Err("source.version must not be empty".to_string());
-    }
-    if value.contains(char::is_whitespace)
-        || value.contains(',')
-        || value.contains("||")
-        || value.contains('*')
-    {
-        return Err(format!(
-            "invalid source.version '{value}': wildcards, whitespace, comparator sets, and OR expressions are not supported"
-        ));
-    }
-    let (op, version) = parse_constraint_operator(value);
-    let _ = op;
-    validate_semver(version).map_err(|e| format!("invalid source.version '{value}': {e}"))
-}
-
-fn parse_constraint_operator(value: &str) -> (&str, &str) {
-    for op in ["^", "~", ">=", "<=", "=", ">", "<"] {
-        if let Some(rest) = value.strip_prefix(op) {
-            return (op, rest);
-        }
-    }
-    ("", value)
-}
-
-fn validate_semver(value: &str) -> Result<(), String> {
-    // major.minor.patch with optional prerelease/build, SemVer-like.
-    let (core, suffix) = split_semver_suffix(value);
-    let parts: Vec<&str> = core.split('.').collect();
-    if parts.len() != 3
-        || parts
-            .iter()
-            .any(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return Err("expected major.minor.patch".to_string());
-    }
-    if let Some(suffix) = suffix {
-        if suffix.is_empty() {
-            return Err("empty prerelease/build suffix".to_string());
-        }
-        let ok = suffix
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-');
-        if !ok {
-            return Err("invalid prerelease/build suffix".to_string());
-        }
-    }
-    Ok(())
-}
-
-fn split_semver_suffix(value: &str) -> (&str, Option<&str>) {
-    let build = value.find('+');
-    let pre = value.find('-');
-    let idx = match (pre, build) {
-        (Some(p), Some(b)) => Some(p.min(b)),
-        (Some(p), None) => Some(p),
-        (None, Some(b)) => Some(b),
-        (None, None) => None,
-    };
-    match idx {
-        Some(i) => (&value[..i], Some(&value[i + 1..])),
-        None => (value, None),
-    }
+    let source = Source { channel, version };
+    crate::domain::manifest::validate_source(&source)?;
+    Ok(source)
 }
 
 fn parse_project(table: &dyn toml_edit::TableLike) -> Result<Project, String> {
@@ -417,19 +193,6 @@ fn parse_module_options(item: &Item, modules: &[String]) -> Result<Vec<ModuleOpt
     Ok(result)
 }
 
-fn validate_option_key(key: &str) -> Result<(), String> {
-    let ok = !key.is_empty()
-        && key
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        && key.split('-').all(|s| !s.is_empty());
-    if !ok {
-        return Err(format!(
-            "invalid module option key '{key}': expected lowercase kebab-case"
-        ));
-    }
-    Ok(())
-}
 
 fn parse_option_value(item: &Item) -> Result<OptionValue, String> {
     let Some(value) = item.as_value() else {

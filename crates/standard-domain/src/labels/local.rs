@@ -2,29 +2,9 @@ use serde::Deserialize;
 
 use super::Error;
 
-use super::{Label, local_error, same_name};
+pub use crate::domain::overrides::{Label, LabelOverride, LocalConfig, OverrideField};
 
-/// Repository-specific changes to the standard's core label set.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct LocalConfig {
-    pub extensions: Vec<Label>,
-    pub overrides: Vec<LabelOverride>,
-    pub drops: Vec<String>,
-}
-
-/// One `color` or `description` replacement for a core label.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LabelOverride {
-    pub name: String,
-    pub field: OverrideField,
-    pub value: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OverrideField {
-    Color,
-    Description,
-}
+use super::{local_error, same_name};
 
 #[derive(Debug, Default, Deserialize)]
 struct LocalConfigYaml {

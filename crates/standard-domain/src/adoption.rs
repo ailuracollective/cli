@@ -1,8 +1,7 @@
 use crate::Error;
 use crate::config::Config;
 
-pub const DEFAULT_COMMENT_AUTHOR: &str = "AiluraKitty";
-pub const DEFAULT_COMMENT_TOKEN: &str = "AILURA_PR_COMPLIANCE_TOKEN";
+pub use crate::domain::adoption::{DEFAULT_COMMENT_AUTHOR, DEFAULT_COMMENT_TOKEN};
 
 /// How `init` treats `.github/CODEOWNERS`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,6 +60,25 @@ pub struct Adoption {
 }
 
 impl Adoption {
+    pub fn to_domain(&self) -> crate::domain::adoption::AdoptionManifest {
+        crate::domain::adoption::AdoptionManifest {
+            version: self.version.clone(),
+            repo: self.repo.clone(),
+            codeowners: match &self.codeowners {
+                CodeownersMode::Keep => crate::domain::adoption::CodeownersDecision::Keep,
+                CodeownersMode::Skip => crate::domain::adoption::CodeownersDecision::Skip,
+                CodeownersMode::Owners(v) => crate::domain::adoption::CodeownersDecision::Owners(v.clone()),
+            },
+            policy: self.policy,
+            status_comment: self.status_comment,
+            comment_author: self.comment_author.clone(),
+            comment_token: self.comment_token.clone(),
+            release: self.release.clone(),
+            deploy: self.deploy,
+            conventions: self.conventions,
+        }
+    }
+
     /// The record supplies every answer; an absent record yields the documented
     /// defaults, which is what makes re-running `init` non-destructive.
     pub fn from_config(config: &Config, repo: &str) -> Self {

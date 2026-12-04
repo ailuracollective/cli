@@ -9,6 +9,8 @@ pub mod overrides;
 pub mod render;
 pub mod scope;
 
+pub(crate) mod domain;
+
 pub mod labels;
 
 #[derive(Debug, thiserror::Error)]
