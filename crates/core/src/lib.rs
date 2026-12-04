@@ -6,8 +6,8 @@ use std::io::Write;
 use std::process::ExitCode;
 
 pub use command::{
-    Command, CommandContext, CommandError, CommandMetadata, CommandResult, Group, RegistrationError,
-    Registry,
+    Command, CommandContext, CommandError, CommandMetadata, CommandResult, Group,
+    RegistrationError, Registry,
 };
 
 /// Entry point shared by every binary in `crates/cli`.
@@ -43,7 +43,11 @@ where
 
 /// Builds the minimal built-in registry (greet only).
 pub fn builtin_registry() -> Result<Registry, RegistrationError> {
-    let mut registry = Registry::new("ailura", env!("CARGO_PKG_VERSION"), "Ailura command line interface.");
+    let mut registry = Registry::new(
+        "ailura",
+        env!("CARGO_PKG_VERSION"),
+        "Ailura command line interface.",
+    );
     registry.register(commands::greet::Greet)?;
     Ok(registry)
 }

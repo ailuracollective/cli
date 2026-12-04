@@ -18,7 +18,11 @@ impl Command for Greet {
         CommandMetadata::new("greet", "Print a greeting.")
     }
 
-    fn execute(&self, input: Self::Input, ctx: &mut CommandContext<'_>) -> CommandResult<Self::Output> {
+    fn execute(
+        &self,
+        input: Self::Input,
+        ctx: &mut CommandContext<'_>,
+    ) -> CommandResult<Self::Output> {
         writeln!(ctx.stdout, "Hello, {}!", input.name)?;
         Ok(())
     }

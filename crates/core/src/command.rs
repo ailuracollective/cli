@@ -86,35 +86,67 @@ pub trait Command {
     type Output;
 
     fn metadata() -> CommandMetadata;
-    fn execute(&self, input: Self::Input, ctx: &mut CommandContext<'_>) -> CommandResult<Self::Output>;
+    fn execute(
+        &self,
+        input: Self::Input,
+        ctx: &mut CommandContext<'_>,
+    ) -> CommandResult<Self::Output>;
 }
 
 /// Errors produced while building a registry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RegistrationError {
-    DuplicateName { name: String },
-    DuplicateAlias { alias: String, name: String, existing: String },
-    NameConflictsWithAlias { name: String, alias: String, existing: String },
-    EmptyAlias { name: String },
-    AliasMatchesName { name: String, alias: String },
-    EmptyGroup { name: String },
+    DuplicateName {
+        name: String,
+    },
+    DuplicateAlias {
+        alias: String,
+        name: String,
+        existing: String,
+    },
+    NameConflictsWithAlias {
+        name: String,
+        alias: String,
+        existing: String,
+    },
+    EmptyAlias {
+        name: String,
+    },
+    AliasMatchesName {
+        name: String,
+        alias: String,
+    },
+    EmptyGroup {
+        name: String,
+    },
 }
 
 impl fmt::Display for RegistrationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::DuplicateName { name } => write!(f, "duplicate command name '{name}'"),
-            Self::DuplicateAlias { alias, name, existing } => write!(
+            Self::DuplicateAlias {
+                alias,
+                name,
+                existing,
+            } => write!(
                 f,
                 "duplicate alias '{alias}' for command '{name}' conflicts with '{existing}'"
             ),
-            Self::NameConflictsWithAlias { name, alias, existing } => write!(
+            Self::NameConflictsWithAlias {
+                name,
+                alias,
+                existing,
+            } => write!(
                 f,
                 "command name '{name}' conflicts with existing alias '{alias}' owned by '{existing}'"
             ),
             Self::EmptyAlias { name } => write!(f, "command '{name}' has an empty alias"),
             Self::AliasMatchesName { name, alias } => {
-                write!(f, "command '{name}' has alias '{alias}' equal to its own name")
+                write!(
+                    f,
+                    "command '{name}' has alias '{alias}' equal to its own name"
+                )
             }
             Self::EmptyGroup { name } => write!(f, "group '{name}' has no commands"),
         }
@@ -202,7 +234,10 @@ fn validate_name(entries: &[NameEntry], meta: &CommandMetadata) -> Result<(), Re
         }
     }
     // name collides with existing alias
-    if let Some(existing) = entries.iter().find(|entry| entry.token == name && entry.owner != name) {
+    if let Some(existing) = entries
+        .iter()
+        .find(|entry| entry.token == name && entry.owner != name)
+    {
         return Err(RegistrationError::NameConflictsWithAlias {
             name,
             alias: existing.token.clone(),
@@ -256,7 +291,10 @@ impl Group {
         self
     }
 
-    pub fn register<C: Command + 'static>(&mut self, command: C) -> Result<&mut Self, RegistrationError> {
+    pub fn register<C: Command + 'static>(
+        &mut self,
+        command: C,
+    ) -> Result<&mut Self, RegistrationError> {
         let meta = C::metadata();
         validate_name(&self.names, &meta)?;
         record_name(&mut self.names, &meta);
@@ -359,7 +397,10 @@ impl Registry {
         }
     }
 
-    pub fn register<C: Command + 'static>(&mut self, command: C) -> Result<&mut Self, RegistrationError> {
+    pub fn register<C: Command + 'static>(
+        &mut self,
+        command: C,
+    ) -> Result<&mut Self, RegistrationError> {
         self.root.register(command)?;
         Ok(self)
     }
@@ -457,7 +498,11 @@ mod tests {
             CommandMetadata::new("hello", "Say hello")
         }
 
-        fn execute(&self, input: Self::Input, ctx: &mut CommandContext<'_>) -> CommandResult<Self::Output> {
+        fn execute(
+            &self,
+            input: Self::Input,
+            ctx: &mut CommandContext<'_>,
+        ) -> CommandResult<Self::Output> {
             writeln!(ctx.stdout, "Hello, {}!", input.name)?;
             Ok(())
         }
@@ -476,7 +521,11 @@ mod tests {
             CommandMetadata::new("hola", "Say hola").with_aliases(&["hello"])
         }
 
-        fn execute(&self, _input: Self::Input, _ctx: &mut CommandContext<'_>) -> CommandResult<Self::Output> {
+        fn execute(
+            &self,
+            _input: Self::Input,
+            _ctx: &mut CommandContext<'_>,
+        ) -> CommandResult<Self::Output> {
             Ok(())
         }
     }
@@ -494,7 +543,11 @@ mod tests {
             CommandMetadata::new("bad", "Bad").with_aliases(&[""])
         }
 
-        fn execute(&self, _input: Self::Input, _ctx: &mut CommandContext<'_>) -> CommandResult<Self::Output> {
+        fn execute(
+            &self,
+            _input: Self::Input,
+            _ctx: &mut CommandContext<'_>,
+        ) -> CommandResult<Self::Output> {
             Ok(())
         }
     }
@@ -512,7 +565,11 @@ mod tests {
             CommandMetadata::new("selfy", "Self").with_aliases(&["selfy"])
         }
 
-        fn execute(&self, _input: Self::Input, _ctx: &mut CommandContext<'_>) -> CommandResult<Self::Output> {
+        fn execute(
+            &self,
+            _input: Self::Input,
+            _ctx: &mut CommandContext<'_>,
+        ) -> CommandResult<Self::Output> {
             Ok(())
         }
     }
@@ -522,7 +579,12 @@ mod tests {
         let mut registry = Registry::new("app", "0.0.0", "test");
         assert!(registry.register(Hello).is_ok());
         let err = registry.register(Hello).err().unwrap();
-        assert_eq!(err, RegistrationError::DuplicateName { name: "hello".to_string() });
+        assert_eq!(
+            err,
+            RegistrationError::DuplicateName {
+                name: "hello".to_string()
+            }
+        );
         assert_eq!(err.to_string(), "duplicate command name 'hello'");
     }
 
@@ -539,14 +601,22 @@ mod tests {
                 existing: "hello".to_string(),
             }
         );
-        assert_eq!(err.to_string(), "duplicate alias 'hello' for command 'hola' conflicts with 'hello'");
+        assert_eq!(
+            err.to_string(),
+            "duplicate alias 'hello' for command 'hola' conflicts with 'hello'"
+        );
     }
 
     #[test]
     fn empty_alias_is_rejected() {
         let mut registry = Registry::new("app", "0.0.0", "test");
         let err = registry.register(BadAlias).err().unwrap();
-        assert_eq!(err, RegistrationError::EmptyAlias { name: "bad".to_string() });
+        assert_eq!(
+            err,
+            RegistrationError::EmptyAlias {
+                name: "bad".to_string()
+            }
+        );
         assert_eq!(err.to_string(), "command 'bad' has an empty alias");
     }
 
@@ -556,9 +626,15 @@ mod tests {
         let err = registry.register(SelfAlias).err().unwrap();
         assert_eq!(
             err,
-            RegistrationError::AliasMatchesName { name: "selfy".to_string(), alias: "selfy".to_string() }
+            RegistrationError::AliasMatchesName {
+                name: "selfy".to_string(),
+                alias: "selfy".to_string()
+            }
         );
-        assert_eq!(err.to_string(), "command 'selfy' has alias 'selfy' equal to its own name");
+        assert_eq!(
+            err.to_string(),
+            "command 'selfy' has alias 'selfy' equal to its own name"
+        );
     }
 
     #[test]
@@ -568,7 +644,10 @@ mod tests {
         let cmd = registry.clap_command();
         let sub = cmd.find_subcommand("hello").expect("hello registered");
         let aliases: Vec<_> = sub.get_visible_aliases().collect();
-        assert!(aliases.is_empty(), "minimal command must not have aliases: {aliases:?}");
+        assert!(
+            aliases.is_empty(),
+            "minimal command must not have aliases: {aliases:?}"
+        );
     }
 
     #[test]

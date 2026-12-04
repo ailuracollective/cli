@@ -34,7 +34,10 @@ fn standards_group_is_mounted_when_feature_is_on() {
     let (code, out, err) = run(&["ailura", "--help"]);
     assert_eq!(code, ExitCode::SUCCESS);
     assert!(err.is_empty(), "unexpected stderr: {err}");
-    assert!(out.contains("standards"), "top-level help should advertise standards: {out}");
+    assert!(
+        out.contains("standards"),
+        "top-level help should advertise standards: {out}"
+    );
 
     let (code, out, err) = run(&["ailura", "standards", "--help"]);
     assert_eq!(code, ExitCode::SUCCESS);
