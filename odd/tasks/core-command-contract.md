@@ -19,9 +19,9 @@ S5. **Constraints (verbatim).** “Respetar el contrato global de #5 y .github/C
 
 | ID | Specs | Route | Commit | Task |
 |---|---|---|---|---|
-| T1 | S1,S3,S4,S5 | inline | pending | Define core contract types (metadata/context/result/command trait) and static registry/runtime with typed adapters, clear registration errors, and single dispatch pipeline; register `greet` as minimal command with no alias. |
-| T2 | S1,S2,S4,S5 | inline | pending | Move composition to CLI: both binaries call same CLI/core entry function; remove core->standards dependency/feature; register standards module via typed adapter preserving current behavior (transitional, no fictitious execute). |
-| T3 | S3,S4,S5 | inline | pending | Add/adjust tests for dispatch/help/registration errors/no-alias minimal command; verify `cargo test --workspace` and `cargo test -p core --no-default-features`; confirm acceptance criteria. |
+| T1 | S1,S3,S4,S5 | inline | 3d2a207 | Define core contract types (metadata/context/result/command trait) and static registry/runtime with typed adapters, clear registration errors, and single dispatch pipeline; register `greet` as minimal command with no alias. |
+| T2 | S1,S2,S4,S5 | inline | 3d2a207 | Move composition to CLI: both binaries call same CLI/core entry function; remove core->standards dependency/feature; register standards module via typed adapter preserving current behavior (transitional, no fictitious execute). |
+| T3 | S3,S4,S5 | inline | 3d2a207 | Add/adjust tests for dispatch/help/registration errors/no-alias minimal command; verify `cargo test --workspace` and `cargo test -p core --no-default-features`; confirm acceptance criteria. |
 
 ## Log
 
