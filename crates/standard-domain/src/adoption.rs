@@ -81,6 +81,31 @@ impl Adoption {
         }
     }
 
+
+    pub fn from_domain(manifest: crate::domain::adoption::AdoptionManifest) -> Self {
+        Self {
+            version: manifest.version,
+            repo: manifest.repo,
+            codeowners: match manifest.codeowners {
+                crate::domain::adoption::CodeownersDecision::Keep => CodeownersMode::Keep,
+                crate::domain::adoption::CodeownersDecision::Skip => CodeownersMode::Skip,
+                crate::domain::adoption::CodeownersDecision::Owners(v) => CodeownersMode::Owners(v),
+            },
+            policy: manifest.policy,
+            status_comment: manifest.status_comment,
+            comment_author: manifest.comment_author,
+            comment_token: manifest.comment_token,
+            release: manifest.release,
+            deploy: manifest.deploy,
+            conventions: manifest.conventions,
+        }
+    }
+
+    pub fn apply_input(&mut self, input: crate::domain::adoption::AdoptionInput) {
+        let mut manifest = self.to_domain();
+        manifest.apply(input);
+        *self = Self::from_domain(manifest);
+    }
     /// The record supplies every answer; an absent record yields the documented
     /// defaults, which is what makes re-running `init` non-destructive.
     pub fn from_config(config: &Config, repo: &str) -> Self {

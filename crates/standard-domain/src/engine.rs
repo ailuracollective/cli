@@ -85,6 +85,8 @@ pub fn run(
     let mut legacy_config = Config::load(root)?;
     let legacy_existed = legacy_config.path().is_file();
     let repo = adoption::resolve_repo(scope.repo.as_deref(), &legacy_config);
+    let _repo_id = crate::domain::source::RepositoryId::parse(&repo)
+        .map_err(|_| Error::Repo { value: repo.clone() })?;
 
     // Load new manifest if present, otherwise build from legacy.
     let loaded_manifest = Manifest::load(root)?;
@@ -240,24 +242,31 @@ fn resolve_source(
     pinned: &Option<String>,
     loaded: Option<&manifest::LoadedManifest>,
 ) -> Source {
-    if scope.branch {
-        return Source::Branch;
-    }
-    if let Some(rev) = &scope.rev {
-        return Source::Rev(rev.clone());
-    }
-    if let Some(lm) = loaded {
+    let selector = if scope.branch {
+        crate::domain::source::SourceSelector::Branch
+    } else if let Some(rev) = &scope.rev {
+        crate::domain::source::SourceSelector::Rev(rev.clone())
+    } else if let Some(lm) = loaded {
         if lm.manifest.is_rolling() {
-            return Source::Branch; // rolling follows default branch; resolved each run
+            crate::domain::source::SourceSelector::Branch
+        } else if let Some(v) = &lm.manifest.source.version {
+            crate::domain::source::SourceSelector::Rev(v.clone())
+        } else if let Some(v) = pinned {
+            crate::domain::source::SourceSelector::Rev(v.clone())
+        } else {
+            crate::domain::source::SourceSelector::LatestRelease
         }
-        if let Some(v) = &lm.manifest.source.version {
-            return Source::Rev(v.clone());
-        }
+    } else if let Some(v) = pinned {
+        crate::domain::source::SourceSelector::Rev(v.clone())
+    } else {
+        crate::domain::source::SourceSelector::LatestRelease
+    };
+
+    match selector {
+        crate::domain::source::SourceSelector::Branch => Source::Branch,
+        crate::domain::source::SourceSelector::Rev(v) => Source::Rev(v),
+        crate::domain::source::SourceSelector::LatestRelease => Source::LatestRelease,
     }
-    if let Some(v) = pinned {
-        return Source::Rev(v.clone());
-    }
-    Source::LatestRelease
 }
 
 fn compose_labels(root: &Path, resolved: &Resolved) -> Result<(String, Vec<String>), Error> {
