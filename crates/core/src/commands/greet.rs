@@ -1,11 +1,25 @@
-use std::io::Write;
-use std::process::ExitCode;
+use crate::command::{Command, CommandContext, CommandMetadata, CommandResult};
 
 /// `ailura greet [--name <NAME>]`
-pub fn run(name: &str, stdout: &mut impl Write, _stderr: &mut impl Write) -> ExitCode {
-    if writeln!(stdout, "Hello, {name}!").is_err() {
-        // Writing to a closed pipe is not an application error worth a panic.
-        return ExitCode::FAILURE;
+pub struct Greet;
+
+#[derive(Debug, clap::Args)]
+pub struct GreetInput {
+    /// Who to greet.
+    #[arg(short, long, default_value = "world")]
+    pub name: String,
+}
+
+impl Command for Greet {
+    type Input = GreetInput;
+    type Output = ();
+
+    fn metadata() -> CommandMetadata {
+        CommandMetadata::new("greet", "Print a greeting.")
     }
-    ExitCode::SUCCESS
+
+    fn execute(&self, input: Self::Input, ctx: &mut CommandContext<'_>) -> CommandResult<Self::Output> {
+        writeln!(ctx.stdout, "Hello, {}!", input.name)?;
+        Ok(())
+    }
 }

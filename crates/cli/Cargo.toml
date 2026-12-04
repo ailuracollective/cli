@@ -7,7 +7,9 @@ rust-version.workspace = true
 [features]
 default = ["standards"]
 # Ships the `standards` command group in the `ailura`/`ail` binaries.
-standards = ["core/standards"]
+standards = ["dep:standards"]
 
 [dependencies]
+clap = { workspace = true }
 core = { workspace = true }
+standards = { workspace = true, optional = true }

@@ -1,11 +1,14 @@
-mod cli;
-mod commands;
+pub mod command;
+pub mod commands;
 
 use std::ffi::OsString;
 use std::io::Write;
 use std::process::ExitCode;
 
-use clap::Parser;
+pub use command::{
+    Command, CommandContext, CommandError, CommandMetadata, CommandResult, Group, RegistrationError,
+    Registry,
+};
 
 /// Entry point shared by every binary in `crates/cli`.
 pub fn run() -> ExitCode {
@@ -20,16 +23,27 @@ where
     I: IntoIterator<Item = T>,
     T: Into<OsString> + Clone,
 {
-    match cli::Cli::try_parse_from(args) {
-        Ok(cli) => commands::dispatch(cli, stdout, stderr),
-        Err(err) => {
-            let code = err.exit_code();
-            let stream: &mut dyn Write = if err.use_stderr() { stderr } else { stdout };
-            // clap already terminates its rendering with a newline; normalize so
-            // help, version and usage errors all end with exactly one.
-            let rendered = err.to_string();
-            let _ = writeln!(stream, "{}", rendered.trim_end_matches('\n'));
-            ExitCode::from(u8::try_from(code).unwrap_or(1))
-        }
-    }
+    let registry = builtin_registry().expect("built-in commands must register");
+    run_with_registry(&registry, args, stdout, stderr)
+}
+
+/// Runs a pre-built registry. This is the composition-root entrypoint.
+pub fn run_with_registry<I, T>(
+    registry: &Registry,
+    args: I,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> ExitCode
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    registry.run(args, stdout, stderr)
+}
+
+/// Builds the minimal built-in registry (greet only).
+pub fn builtin_registry() -> Result<Registry, RegistrationError> {
+    let mut registry = Registry::new("ailura", env!("CARGO_PKG_VERSION"), "Ailura command line interface.");
+    registry.register(commands::greet::Greet)?;
+    Ok(registry)
 }

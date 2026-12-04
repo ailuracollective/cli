@@ -95,33 +95,8 @@ fn unknown_subcommand_fails_with_usage() {
     assert_eq!(out.stdout, "");
 }
 
-#[cfg(feature = "standards")]
 #[test]
-fn standards_group_is_mounted_when_the_feature_is_on() {
-    let top = run(&["ailura", "--help"]);
-    assert!(
-        top.stdout.contains("standards"),
-        "top-level help should advertise the group: {}",
-        top.stdout
-    );
-
-    let nested = run(&["ailura", "standards", "--help"]);
-    assert_eq!(nested.code, ExitCode::SUCCESS);
-    assert!(nested.stdout.contains("list"), "stdout: {}", nested.stdout);
-    assert!(nested.stdout.contains("show"), "stdout: {}", nested.stdout);
-    assert!(
-        nested.stdout.contains("--repo"),
-        "the remote repository must be visible: {}",
-        nested.stdout
-    );
-
-    // Execution is covered in `crates/standards` against an injected remote, so
-    // this test never depends on network access.
-}
-
-#[cfg(not(feature = "standards"))]
-#[test]
-fn standards_group_is_absent_when_the_feature_is_off() {
+fn standards_group_is_not_registered_by_core_runtime() {
     let out = run(&["ailura", "standards", "list"]);
     assert_eq!(out.code, ExitCode::from(2));
     assert!(
@@ -133,7 +108,7 @@ fn standards_group_is_absent_when_the_feature_is_off() {
     let top = run(&["ailura", "--help"]);
     assert!(
         !top.stdout.contains("standards"),
-        "feature is off but help advertises the group: {}",
+        "core must not register standards: {}",
         top.stdout
     );
 }

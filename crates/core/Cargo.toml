@@ -7,12 +7,5 @@ rust-version.workspace = true
 [lib]
 name = "ailura_core"
 
-[features]
-default = []
-# Mounts the optional `standards` command group into the CLI.
-standards = ["dep:standards"]
-
 [dependencies]
 clap = { workspace = true }
-
-standards = { workspace = true, optional = true }
