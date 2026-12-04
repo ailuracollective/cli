@@ -82,10 +82,16 @@ pub struct CaseMismatch {
 impl From<ailura_versioning::Error> for Error {
     fn from(err: ailura_versioning::Error) -> Self {
         match err {
-            ailura_versioning::Error::NotFound { path } => Self::LabelManifest { reason: format!("not found: {path}") },
-            ailura_versioning::Error::NotText { path } => Self::LabelManifest { reason: format!("not utf-8: {path}") },
+            ailura_versioning::Error::NotFound { path } => Self::LabelManifest {
+                reason: format!("not found: {path}"),
+            },
+            ailura_versioning::Error::NotText { path } => Self::LabelManifest {
+                reason: format!("not utf-8: {path}"),
+            },
             ailura_versioning::Error::Io(e) => Self::Io(e),
-            other => Self::LabelManifest { reason: other.to_string() },
+            other => Self::LabelManifest {
+                reason: other.to_string(),
+            },
         }
     }
 }

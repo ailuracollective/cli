@@ -135,4 +135,3 @@ fn validate_exact_version(value: &str) -> Result<(), String> {
     }
     Ok(())
 }
-

@@ -1,5 +1,5 @@
-use crate::Error;
 use super::owners;
+use crate::Error;
 use crate::standard::adoption::{Adoption, CodeownersMode};
 
 /// Folds every explicit flag onto the adoption. A flag wins over the record.

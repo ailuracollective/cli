@@ -135,4 +135,3 @@ fn parse_entries(raw: Vec<ManifestEntry>, context: &str) -> Result<Vec<Label>, E
     }
     Ok(labels)
 }
-

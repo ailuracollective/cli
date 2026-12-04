@@ -186,4 +186,3 @@ fn label(action: &Action, dry_run: bool) -> &'static str {
         (Action::Skip, _) => "skipped",
     }
 }
-

@@ -123,4 +123,3 @@ pub fn resolve_repo(flag: Option<&str>, config: &Config) -> String {
         .or_else(|| config.text(None, "repo").map(str::to_string))
         .unwrap_or_else(|| crate::scope::DEFAULT_REPO.to_string())
 }
-

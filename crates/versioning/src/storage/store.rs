@@ -131,10 +131,7 @@ impl RepositoryStore {
         Ok(self.cached_with_commit(reference)?.map(|(path, _)| path))
     }
 
-    pub fn cached_with_commit(
-        &self,
-        reference: &str,
-    ) -> Result<Option<(PathBuf, String)>, Error> {
+    pub fn cached_with_commit(&self, reference: &str) -> Result<Option<(PathBuf, String)>, Error> {
         match fs::read_to_string(self.alias_path(reference)) {
             Ok(commit) => {
                 let commit = commit.trim().to_ascii_lowercase();
@@ -238,4 +235,3 @@ fn versions_root_in(config_home: Option<&Path>, home: Option<&Path>) -> Result<P
 
     Ok(base.join(".ailura").join("standards").join("versions"))
 }
-

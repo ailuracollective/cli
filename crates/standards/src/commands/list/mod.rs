@@ -126,11 +126,12 @@ mod tests {
         let out = build_list(&snapshot).expect("list");
         assert_eq!(out.repository, "acme/standards");
         assert_eq!(out.revision, "v9.9.9");
-        assert!(out
-            .roots
-            .iter()
-            .flat_map(|r| r.artifacts.iter())
-            .any(|a| a.path == ".github/labels.yml"));
+        assert!(
+            out.roots
+                .iter()
+                .flat_map(|r| r.artifacts.iter())
+                .any(|a| a.path == ".github/labels.yml")
+        );
     }
 
     #[test]

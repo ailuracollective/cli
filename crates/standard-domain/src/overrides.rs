@@ -204,4 +204,3 @@ fn validate_color(value: &str, ctx: &str) -> Result<(), String> {
 fn same_name(left: &str, right: &str) -> bool {
     left.eq_ignore_ascii_case(right)
 }
-

@@ -142,7 +142,10 @@ fn standards_scope_flags_are_accepted() {
     // We use --help to avoid network access.
     let (code, out, err) = run(&["ailura", "s", "-r", "acme/std", "ls", "--help"]);
     assert_eq!(code, ExitCode::SUCCESS, "stderr: {err}");
-    assert!(out.contains("list") || out.contains("List") || out.contains("Usage"), "stdout: {out}");
+    assert!(
+        out.contains("list") || out.contains("List") || out.contains("Usage"),
+        "stdout: {out}"
+    );
 }
 
 #[test]
@@ -161,5 +164,8 @@ fn standards_branch_and_rev_conflict() {
     let (code, out, err) = run(&["ailura", "s", "--branch", "--rev", "v1.0.0", "ls"]);
     assert_eq!(code, ExitCode::from(2));
     assert!(out.is_empty(), "stdout: {out}");
-    assert!(err.contains("cannot be used with") || err.to_lowercase().contains("conflict"), "stderr: {err}");
+    assert!(
+        err.contains("cannot be used with") || err.to_lowercase().contains("conflict"),
+        "stderr: {err}"
+    );
 }

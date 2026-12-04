@@ -167,4 +167,3 @@ fn replace_value(line: &str, key: &str, value: &str) -> Option<String> {
     trimmed.strip_prefix(key)?.strip_prefix(':')?;
     Some(format!("{indent}{key}: {value}"))
 }
-

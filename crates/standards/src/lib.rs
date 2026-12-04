@@ -7,7 +7,6 @@ pub mod commands;
 pub use ailura_standard as standard;
 pub use ailura_standard::RunContext;
 
-
 #[cfg(test)]
 mod test_support;
 
@@ -16,17 +15,17 @@ pub use cli::{
     Standards as Group, SyncRequest, SyncTarget, UpdateRequest, VersionsIntent, VersionsRequest,
 };
 
+pub use ailura_versioning::github::GitHub;
+pub use ailura_versioning::provision::Transport;
+pub use ailura_versioning::snapshot::{Entry, Snapshot};
+pub use ailura_versioning::source::Source;
+pub use ailura_versioning::store::Store;
 pub use standard::adoption::{Adoption, CodeownersMode};
 pub use standard::config::{Config, FILE_NAMES};
 pub use standard::labels::{
     AILURA_MARKER, CaseMismatch, DeleteReport, Label, LabelFailure, SyncAction, SyncReport,
     SyncedLabel,
 };
-pub use ailura_versioning::github::GitHub;
-pub use ailura_versioning::provision::Transport;
-pub use ailura_versioning::snapshot::{Entry, Snapshot};
-pub use ailura_versioning::source::Source;
-pub use ailura_versioning::store::Store;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -123,8 +122,16 @@ impl From<ailura_versioning::Error> for Error {
         match err {
             ailura_versioning::Error::Repo { value } => Self::Repo { value },
             ailura_versioning::Error::NoRelease { repo } => Self::NoRelease { repo },
-            ailura_versioning::Error::NoSuchVersion { repo, reference } => Self::NoSuchVersion { repo, reference },
-            ailura_versioning::Error::NoVersionNumber { requested, available } => Self::NoVersionNumber { requested, available },
+            ailura_versioning::Error::NoSuchVersion { repo, reference } => {
+                Self::NoSuchVersion { repo, reference }
+            }
+            ailura_versioning::Error::NoVersionNumber {
+                requested,
+                available,
+            } => Self::NoVersionNumber {
+                requested,
+                available,
+            },
             ailura_versioning::Error::NoConfigHome => Self::NoConfigHome,
             ailura_versioning::Error::Remote(msg) => Self::Remote(msg),
             ailura_versioning::Error::NotFound { path } => Self::NotFound { path },
@@ -137,10 +144,16 @@ impl From<ailura_versioning::Error> for Error {
 impl From<ailura_standard::labels::Error> for Error {
     fn from(err: ailura_standard::labels::Error) -> Self {
         match err {
-            ailura_standard::labels::Error::LabelManifest { reason } => Self::LabelManifest { reason },
+            ailura_standard::labels::Error::LabelManifest { reason } => {
+                Self::LabelManifest { reason }
+            }
             ailura_standard::labels::Error::LabelLocal { reason } => Self::LabelLocal { reason },
-            ailura_standard::labels::Error::LabelList { repo, reason } => Self::LabelList { repo, reason },
-            ailura_standard::labels::Error::LabelOperationsFailed { count } => Self::LabelOperationsFailed { count },
+            ailura_standard::labels::Error::LabelList { repo, reason } => {
+                Self::LabelList { repo, reason }
+            }
+            ailura_standard::labels::Error::LabelOperationsFailed { count } => {
+                Self::LabelOperationsFailed { count }
+            }
             ailura_standard::labels::Error::Io(e) => Self::Io(e),
         }
     }
@@ -151,17 +164,37 @@ impl From<ailura_standard::Error> for Error {
         match err {
             ailura_standard::Error::Repo { value } => Self::Repo { value },
             ailura_standard::Error::NoRelease { repo } => Self::NoRelease { repo },
-            ailura_standard::Error::NoSuchVersion { repo, reference } => Self::NoSuchVersion { repo, reference },
-            ailura_standard::Error::NoVersionNumber { requested, available } => Self::NoVersionNumber { requested, available },
+            ailura_standard::Error::NoSuchVersion { repo, reference } => {
+                Self::NoSuchVersion { repo, reference }
+            }
+            ailura_standard::Error::NoVersionNumber {
+                requested,
+                available,
+            } => Self::NoVersionNumber {
+                requested,
+                available,
+            },
             ailura_standard::Error::NoConfigHome => Self::NoConfigHome,
             ailura_standard::Error::Config { path, reason } => Self::Config { path, reason },
             ailura_standard::Error::LabelManifest { reason } => Self::LabelManifest { reason },
             ailura_standard::Error::LabelLocal { reason } => Self::LabelLocal { reason },
             ailura_standard::Error::LabelList { repo, reason } => Self::LabelList { repo, reason },
-            ailura_standard::Error::LabelOperationsFailed { count } => Self::LabelOperationsFailed { count },
-            ailura_standard::Error::DeletionThresholdExceeded { planned, limit, remote } => Self::DeletionThresholdExceeded { planned, limit, remote },
+            ailura_standard::Error::LabelOperationsFailed { count } => {
+                Self::LabelOperationsFailed { count }
+            }
+            ailura_standard::Error::DeletionThresholdExceeded {
+                planned,
+                limit,
+                remote,
+            } => Self::DeletionThresholdExceeded {
+                planned,
+                limit,
+                remote,
+            },
             ailura_standard::Error::DeleteConfirmationRequired => Self::DeleteConfirmationRequired,
-            ailura_standard::Error::TargetMismatch { named, current } => Self::TargetMismatch { named, current },
+            ailura_standard::Error::TargetMismatch { named, current } => {
+                Self::TargetMismatch { named, current }
+            }
             ailura_standard::Error::NoTargetRepo => Self::NoTargetRepo,
             ailura_standard::Error::NoTerminal => Self::NoTerminal,
             ailura_standard::Error::Prompt(s) => Self::Prompt(s),
@@ -233,11 +266,9 @@ pub fn run(group: Standards, stdout: &mut impl Write, stderr: &mut impl Write) -
 
 pub fn execute(group: &Standards, ctx: &mut RunContext<'_>) -> Result<(), Error> {
     match &group.command {
-        Command::List | Command::Show { .. } | Command::Versions(_) => {
-            Err(Error::Remote(
-                "migrated command must be executed through the runtime".to_string(),
-            ))
-        }
+        Command::List | Command::Show { .. } | Command::Versions(_) => Err(Error::Remote(
+            "migrated command must be executed through the runtime".to_string(),
+        )),
         Command::Init(request) => commands::init::run(group, request, ctx),
         Command::Update(request) => commands::update::run(group, request, ctx),
         Command::Lock(request) => commands::lock::run(group, request, ctx),

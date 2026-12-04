@@ -622,4 +622,3 @@ pub fn set_source_channel(doc: &mut DocumentMut, channel: Channel) {
     };
     source.insert("channel", toml_edit::value(channel.as_str()));
 }
-

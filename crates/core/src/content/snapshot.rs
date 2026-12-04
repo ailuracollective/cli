@@ -94,7 +94,10 @@ impl Snapshot {
     pub fn read(&self, path: &str) -> io::Result<String> {
         let bytes = self.read_bytes(path)?;
         String::from_utf8(bytes).map_err(|_| {
-            io::Error::new(io::ErrorKind::InvalidData, format!("not utf-8: {}", trim(path)))
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("not utf-8: {}", trim(path)),
+            )
         })
     }
 

@@ -169,4 +169,3 @@ fn valid_color(value: &str, context: &str) -> Result<String, Error> {
     }
     Ok(color)
 }
-

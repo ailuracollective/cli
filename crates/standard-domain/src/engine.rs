@@ -2,7 +2,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::Error;
-use crate::scope::ScopeArgs;
 use crate::adoption::{self, Adoption};
 use crate::config::Config;
 use crate::labels::{self};
@@ -10,6 +9,7 @@ use crate::manifest::{self, Channel, Manifest};
 use crate::materialize::{self, Report as MaterializeReport};
 use crate::overrides::{self};
 use crate::render;
+use crate::scope::ScopeArgs;
 use ailura_versioning::resolve::{self, Resolved};
 use ailura_versioning::source::Source;
 use ailura_versioning::store::Store;
@@ -52,8 +52,17 @@ pub struct EngineResult {
 
 pub trait InitFlow {
     fn fold(&self, adoption: &mut Adoption, request: &CommonRequest) -> Result<(), Error>;
-    fn ask(&self, adoption: &mut Adoption, request: &CommonRequest, prompt_for_ref: bool) -> Result<(), Error>;
-    fn confirm_overwrite(&self, plan: &crate::materialize::Plan, stderr: &mut dyn std::io::Write) -> Result<bool, Error>;
+    fn ask(
+        &self,
+        adoption: &mut Adoption,
+        request: &CommonRequest,
+        prompt_for_ref: bool,
+    ) -> Result<(), Error>;
+    fn confirm_overwrite(
+        &self,
+        plan: &crate::materialize::Plan,
+        stderr: &mut dyn std::io::Write,
+    ) -> Result<bool, Error>;
     fn handoff(
         &self,
         snapshot: &ailura_versioning::snapshot::Snapshot,

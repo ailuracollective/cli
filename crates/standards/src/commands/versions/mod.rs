@@ -252,8 +252,14 @@ fn download_output(
         Err(_) => requested.to_string(),
     };
     let (path, commit, downloaded) = match ensure(transport, store, &reference, refresh)? {
-        Provisioned::Reused { path: directory, commit } => (directory, commit, false),
-        Provisioned::Downloaded { path: directory, commit } => (directory, commit, true),
+        Provisioned::Reused {
+            path: directory,
+            commit,
+        } => (directory, commit, false),
+        Provisioned::Downloaded {
+            path: directory,
+            commit,
+        } => (directory, commit, true),
     };
     Ok(VersionsOutput::Download(DownloadOutput {
         version: reference,
@@ -262,7 +268,6 @@ fn download_output(
         downloaded,
     }))
 }
-
 
 /// `standards versions`: what is stored locally. Works without network access.
 pub fn local(store: &Store, repo: &str, ctx: &mut RunContext<'_>) -> Result<(), Error> {

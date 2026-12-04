@@ -168,4 +168,3 @@ fn ensure_table<'a>(table: &'a mut Table, key: &str) -> &'a mut Table {
         .and_then(Item::as_table_mut)
         .expect("just inserted")
 }
-

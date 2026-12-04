@@ -14,4 +14,3 @@ pub fn repository_parts(repo: &str) -> Result<(&str, &str), crate::Error> {
         })
         .ok_or_else(|| crate::Error::Repo { value: repo.into() })
 }
-

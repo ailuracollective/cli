@@ -9,17 +9,41 @@ fn to_domain(e: crate::Error) -> ailura_standard::Error {
     match e {
         crate::Error::Repo { value } => ailura_standard::Error::Repo { value },
         crate::Error::NoRelease { repo } => ailura_standard::Error::NoRelease { repo },
-        crate::Error::NoSuchVersion { repo, reference } => ailura_standard::Error::NoSuchVersion { repo, reference },
-        crate::Error::NoVersionNumber { requested, available } => ailura_standard::Error::NoVersionNumber { requested, available },
+        crate::Error::NoSuchVersion { repo, reference } => {
+            ailura_standard::Error::NoSuchVersion { repo, reference }
+        }
+        crate::Error::NoVersionNumber {
+            requested,
+            available,
+        } => ailura_standard::Error::NoVersionNumber {
+            requested,
+            available,
+        },
         crate::Error::NoConfigHome => ailura_standard::Error::NoConfigHome,
         crate::Error::Config { path, reason } => ailura_standard::Error::Config { path, reason },
         crate::Error::LabelManifest { reason } => ailura_standard::Error::LabelManifest { reason },
         crate::Error::LabelLocal { reason } => ailura_standard::Error::LabelLocal { reason },
-        crate::Error::LabelList { repo, reason } => ailura_standard::Error::LabelList { repo, reason },
-        crate::Error::LabelOperationsFailed { count } => ailura_standard::Error::LabelOperationsFailed { count },
-        crate::Error::DeletionThresholdExceeded { planned, limit, remote } => ailura_standard::Error::DeletionThresholdExceeded { planned, limit, remote },
-        crate::Error::DeleteConfirmationRequired => ailura_standard::Error::DeleteConfirmationRequired,
-        crate::Error::TargetMismatch { named, current } => ailura_standard::Error::TargetMismatch { named, current },
+        crate::Error::LabelList { repo, reason } => {
+            ailura_standard::Error::LabelList { repo, reason }
+        }
+        crate::Error::LabelOperationsFailed { count } => {
+            ailura_standard::Error::LabelOperationsFailed { count }
+        }
+        crate::Error::DeletionThresholdExceeded {
+            planned,
+            limit,
+            remote,
+        } => ailura_standard::Error::DeletionThresholdExceeded {
+            planned,
+            limit,
+            remote,
+        },
+        crate::Error::DeleteConfirmationRequired => {
+            ailura_standard::Error::DeleteConfirmationRequired
+        }
+        crate::Error::TargetMismatch { named, current } => {
+            ailura_standard::Error::TargetMismatch { named, current }
+        }
         crate::Error::NoTargetRepo => ailura_standard::Error::NoTargetRepo,
         crate::Error::NoTerminal => ailura_standard::Error::NoTerminal,
         crate::Error::Prompt(s) => ailura_standard::Error::Prompt(s),
@@ -116,7 +140,8 @@ impl InitFlow for CliInitFlow {
         request: &engine::CommonRequest,
         prompt_for_ref: bool,
     ) -> Result<(), ailura_standard::Error> {
-        crate::commands::init::ext::prompt::ask_common(adoption, request, prompt_for_ref).map_err(to_domain)
+        crate::commands::init::ext::prompt::ask_common(adoption, request, prompt_for_ref)
+            .map_err(to_domain)
     }
 
     fn confirm_overwrite(

@@ -25,7 +25,11 @@ pub struct ShowOutput {
 impl ailura_core::output::RenderOutput for ShowOutput {
     fn render_human(&self, stdout: &mut dyn Write) -> io::Result<()> {
         if let Some(entries) = &self.entries {
-            writeln!(stdout, "{}@{}:{}", self.repository, self.revision, self.path)?;
+            writeln!(
+                stdout,
+                "{}@{}:{}",
+                self.repository, self.revision, self.path
+            )?;
             for entry in entries {
                 if entry.kind == "directory" {
                     writeln!(stdout, "{}", entry.path)?;
@@ -47,8 +51,12 @@ impl ailura_core::output::RenderOutput for ShowOutput {
 
     fn render_raw(&self, stdout: &mut dyn Write) -> ailura_core::CommandResult<()> {
         if let Some(entries) = &self.entries {
-            writeln!(stdout, "{}@{}:{}", self.repository, self.revision, self.path)
-                .map_err(ailura_core::CommandError::from)?;
+            writeln!(
+                stdout,
+                "{}@{}:{}",
+                self.repository, self.revision, self.path
+            )
+            .map_err(ailura_core::CommandError::from)?;
             for entry in entries {
                 if entry.kind == "directory" {
                     writeln!(stdout, "{}", entry.path).map_err(ailura_core::CommandError::from)?;

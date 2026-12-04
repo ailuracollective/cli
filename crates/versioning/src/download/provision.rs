@@ -78,4 +78,3 @@ pub fn ensure(
     store.remember(reference, &commit)?;
     Ok(provisioned)
 }
-

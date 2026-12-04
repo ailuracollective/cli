@@ -40,7 +40,11 @@ pub enum Error {
     #[error(
         "deletion safeguard: {planned} planned deletion(s) exceed the limit of {limit} for {remote} remote label(s); use --force to bypass the deletion threshold (protected labels are never deleted)"
     )]
-    DeletionThresholdExceeded { planned: usize, limit: usize, remote: usize },
+    DeletionThresholdExceeded {
+        planned: usize,
+        limit: usize,
+        remote: usize,
+    },
     #[error(
         "--delete-unmanaged requires confirmation: re-run with --yes in non-interactive mode, or use --dry-run for a read-only plan"
     )]
@@ -49,7 +53,9 @@ pub enum Error {
         "named repository '{named}' differs from current origin '{current}'; use --target current|named (named omits local config)"
     )]
     TargetMismatch { named: String, current: String },
-    #[error("no target repository: pass OWNER/NAME or run inside a git repository with a GitHub origin")]
+    #[error(
+        "no target repository: pass OWNER/NAME or run inside a git repository with a GitHub origin"
+    )]
     NoTargetRepo,
     #[error("no terminal attached: re-run with --non-interactive and explicit flags")]
     NoTerminal,
@@ -90,8 +96,16 @@ impl From<ailura_versioning::Error> for Error {
         match err {
             ailura_versioning::Error::Repo { value } => Self::Repo { value },
             ailura_versioning::Error::NoRelease { repo } => Self::NoRelease { repo },
-            ailura_versioning::Error::NoSuchVersion { repo, reference } => Self::NoSuchVersion { repo, reference },
-            ailura_versioning::Error::NoVersionNumber { requested, available } => Self::NoVersionNumber { requested, available },
+            ailura_versioning::Error::NoSuchVersion { repo, reference } => {
+                Self::NoSuchVersion { repo, reference }
+            }
+            ailura_versioning::Error::NoVersionNumber {
+                requested,
+                available,
+            } => Self::NoVersionNumber {
+                requested,
+                available,
+            },
             ailura_versioning::Error::NoConfigHome => Self::NoConfigHome,
             ailura_versioning::Error::Remote(msg) => Self::Remote(msg),
             ailura_versioning::Error::NotFound { path } => Self::NotFound { path },
@@ -100,7 +114,6 @@ impl From<ailura_versioning::Error> for Error {
         }
     }
 }
-
 
 /// Context passed through command execution.
 pub struct RunContext<'a> {

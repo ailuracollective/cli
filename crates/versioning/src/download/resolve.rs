@@ -149,4 +149,3 @@ pub fn resolve(
         commit,
     })
 }
-

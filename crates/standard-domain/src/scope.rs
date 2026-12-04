@@ -70,7 +70,11 @@ impl clap::Args for ScopeArgs {
 impl clap::FromArgMatches for ScopeArgs {
     fn from_arg_matches(matches: &clap::ArgMatches) -> Result<Self, clap::Error> {
         Ok(Self {
-            repo: matches.try_get_one::<String>("repo").ok().flatten().cloned(),
+            repo: matches
+                .try_get_one::<String>("repo")
+                .ok()
+                .flatten()
+                .cloned(),
             branch: matches
                 .try_get_one::<bool>("branch")
                 .ok()
@@ -102,7 +106,9 @@ impl ScopeArgs {
                 .global(true)
                 .action(clap::ArgAction::SetTrue)
                 .conflicts_with("rev")
-                .help("Read the current state of the default branch instead of the latest release."),
+                .help(
+                    "Read the current state of the default branch instead of the latest release.",
+                ),
             clap::Arg::new("rev")
                 .long("rev")
                 .visible_alias("rv")

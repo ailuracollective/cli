@@ -16,7 +16,9 @@ pub(crate) mod input;
 mod report;
 
 use action::execute::{GhLabelRemote, SyncExecution, execute_remote_sync};
-use ext::target::{TargetDecision, TargetRepo, current_target_repo, parse_target_repo, target_decision};
+use ext::target::{
+    TargetDecision, TargetRepo, current_target_repo, parse_target_repo, target_decision,
+};
 
 const LABELS_PATH: &str = ".github/labels.yml";
 

@@ -174,4 +174,3 @@ pub fn case_mismatches(remote: &[String], managed: &[Label]) -> Vec<CaseMismatch
     }
     mismatches
 }
-

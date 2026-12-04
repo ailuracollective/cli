@@ -163,7 +163,11 @@ fn register_standards(registry: &mut Registry) -> Result<(), RegistrationError> 
         |matches: &ArgMatches, ctx: &mut CommandContext<'_>| {
             let input = SyncInput::from_arg_matches(matches)
                 .map_err(|e| CommandError::invalid_usage(e.to_string()))?;
-            run_standards(input.refs.into(), standards::Command::Sync(input.request), ctx)
+            run_standards(
+                input.refs.into(),
+                standards::Command::Sync(input.request),
+                ctx,
+            )
         },
     )?;
 

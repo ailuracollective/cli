@@ -4,8 +4,8 @@ use crate::cli::SyncRequest;
 use crate::standard::labels::{self, DeleteReport, Label, SyncReport};
 
 use super::super::ext::confirm::confirmation_policy;
-use super::plan::{PlanView, print_plan};
 use super::super::report::{count_actions, print_delete_details, print_sync_details};
+use super::plan::{PlanView, print_plan};
 
 pub(in crate::commands::sync) trait LabelRemote {
     fn list(&mut self, repo: &str) -> Result<Vec<String>, Error>;

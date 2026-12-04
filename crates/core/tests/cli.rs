@@ -100,7 +100,11 @@ fn unknown_subcommand_fails_with_usage() {
 fn greet_is_unknown_command() {
     let out = run(&["ailura", "greet"]);
     assert_eq!(out.code, ExitCode::from(2));
-    assert!(out.stderr.contains("unrecognized subcommand") || out.stderr.contains("unknown"), "stderr: {}", out.stderr);
+    assert!(
+        out.stderr.contains("unrecognized subcommand") || out.stderr.contains("unknown"),
+        "stderr: {}",
+        out.stderr
+    );
 }
 
 #[test]

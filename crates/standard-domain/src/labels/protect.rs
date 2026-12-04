@@ -57,4 +57,3 @@ pub const fn deletion_limit(remote_inventory: usize) -> usize {
 pub const fn deletion_threshold_exceeded(planned: usize, remote_inventory: usize) -> bool {
     planned > deletion_limit(remote_inventory)
 }
-
