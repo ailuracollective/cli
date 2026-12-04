@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::Error;
 use crate::adoption::Adoption;
+use crate::domain::artifacts::{ArtifactChangeset, ChangeKind};
 use crate::render;
 use ailura_versioning::snapshot::Snapshot;
 
@@ -63,11 +64,13 @@ impl Plan {
 
     /// Inject or replace a generated file in the plan.
     pub fn inject(&mut self, path: String, bytes: Vec<u8>) {
-        let state = match fs::read(self.target.join(&path)) {
-            Ok(existing) if existing == bytes => State::Same,
-            Ok(_) => State::Differs,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => State::Missing,
-            Err(_) => State::Differs,
+        let existing = fs::read(self.target.join(&path)).ok();
+        let change = ArtifactChangeset::compare(&path, &bytes, existing.as_deref(), false);
+        let state = match change.kind {
+            ChangeKind::Create => State::Missing,
+            ChangeKind::Update => State::Differs,
+            ChangeKind::Unchanged => State::Same,
+            ChangeKind::Conflict => State::Differs,
         };
         if let Some(entry) = self.entries.iter_mut().find(|e| e.path == path) {
             entry.bytes = bytes;
@@ -87,11 +90,18 @@ pub fn plan(snapshot: &Snapshot, adoption: &Adoption, target: &Path) -> Result<P
     let mut entries = Vec::new();
 
     for rendered in render::render(snapshot, adoption)? {
-        let state = match fs::read(target.join(&rendered.path)) {
-            Ok(existing) if existing == rendered.bytes => State::Same,
-            Ok(_) => State::Differs,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => State::Missing,
+        let existing = match fs::read(target.join(&rendered.path)) {
+            Ok(bytes) => Some(bytes),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
             Err(err) => return Err(err.into()),
+        };
+        let change =
+            ArtifactChangeset::compare(&rendered.path, &rendered.bytes, existing.as_deref(), false);
+        let state = match change.kind {
+            ChangeKind::Create => State::Missing,
+            ChangeKind::Update => State::Differs,
+            ChangeKind::Unchanged => State::Same,
+            ChangeKind::Conflict => State::Differs,
         };
         entries.push(Planned {
             path: rendered.path,

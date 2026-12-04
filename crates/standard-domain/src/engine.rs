@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use crate::Error;
 use crate::adoption::{self, Adoption};
 use crate::config::Config;
+use crate::domain::adoption::{AdoptionPlan, AdoptionReport};
 use crate::labels::{self};
 use crate::manifest::{self, Channel, Manifest};
 use crate::materialize::{self, Report as MaterializeReport};
@@ -47,6 +48,8 @@ pub struct CommonRequest {
 
 pub struct EngineResult {
     pub materialize: MaterializeReport,
+    pub adoption_plan: AdoptionPlan,
+    pub adoption: AdoptionReport,
     pub warnings: Vec<String>,
 }
 
@@ -176,8 +179,18 @@ pub fn run(
         flow.handoff(&resolved.snapshot, request, ctx)?;
     }
 
+    let adoption_plan = AdoptionPlan {
+        manifest: adoption.to_domain(),
+    };
+    let adoption_report = AdoptionReport {
+        applied: !request.dry_run && report.is_clean(),
+        warnings: pending.clone(),
+    };
+
     Ok(EngineResult {
         materialize: report,
+        adoption_plan,
+        adoption: adoption_report,
         warnings: pending,
     })
 }

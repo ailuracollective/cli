@@ -105,13 +105,11 @@ impl AdoptionManifest {
     }
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AdoptionPlan {
     pub manifest: AdoptionManifest,
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AdoptionReport {
     pub applied: bool,

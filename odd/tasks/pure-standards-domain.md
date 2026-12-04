@@ -13,8 +13,9 @@ S8. "Stage safely: first move standard-domain into Standards as private modules 
 ## Tasks
 T1 [S3,S7,S8] Create `standards/src/domain/` (mod, version, source, manifest, lockfile, overrides) with pure models/validation; wire standard/manifest+lockfile+overrides to use domain validation (no duplicate logic) | route: inline | commit: pending
 T2 [S4,S5] Extract pure label domain (composition/protection/reconciliation/plan) under domain/labels and wire standard/labels+sync/plan to use it | route: inline | commit: pending
-T3 [S1,S2,S6] Extract adoption domain model (decisions, plan/report, codeowners typed choice) and artifact changeset; keep Config as migration DTO adapter | route: inline | commit: pending
+T3 [S1,S2,S6] Extract adoption domain model (decisions, plan/report, codeowners typed choice) and artifact changeset; keep Config as migration DTO adapter | route: inline | commit: partial (wired ArtifactChangeset + AdoptionPlan/Report into engine/materialize; full AdoptionInput/flags mapping still pending)
 T4 [S3,S4,S5] Add/adjust tests for domain purity boundaries and required invariants; run focused tests | route: inline | commit: pending
 
 ## Log
 L1. User request (verbatim): "Implementa https://github.com/ailuracollective/cli/issues/22"
+L2. Wired ArtifactChangeset::compare into materialize (plan/inject) and AdoptionPlan/AdoptionReport into engine result; removed dead_code on artifacts/adoption plan-report. Remaining: full AdoptionInput decision mapping in flags/engine and typed source/label-change end-to-end wiring.
