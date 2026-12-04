@@ -14,17 +14,26 @@ pub(crate) fn fold_common(
         adoption.codeowners = CodeownersMode::Owners(request.codeowners.clone());
     }
 
-    match (request.policy, request.no_policy) {
-        (true, false) => adoption.policy = true,
-        (false, true) => adoption.policy = false,
-        (false, false) => {}
-        (true, true) => unreachable!("clap conflicts"),
+    use ailura_core::args::resolve_bool_precedence;
+    let (v, _) = resolve_bool_precedence(
+        request.policy,
+        request.no_policy,
+        None,
+        Some(adoption.policy),
+    )
+    .map_err(|e| Error::Prompt(e.to_string()))?;
+    if let Some(v) = v {
+        adoption.policy = v;
     }
-    match (request.status_comment, request.no_status_comment) {
-        (true, false) => adoption.status_comment = true,
-        (false, true) => adoption.status_comment = false,
-        (false, false) => {}
-        (true, true) => unreachable!("clap conflicts"),
+    let (v, _) = resolve_bool_precedence(
+        request.status_comment,
+        request.no_status_comment,
+        None,
+        Some(adoption.status_comment),
+    )
+    .map_err(|e| Error::Prompt(e.to_string()))?;
+    if let Some(v) = v {
+        adoption.status_comment = v;
     }
     if let Some(author) = &request.comment_author {
         adoption.comment_author = author.clone();
@@ -32,23 +41,35 @@ pub(crate) fn fold_common(
     if let Some(token) = &request.comment_token {
         adoption.comment_token = token.clone();
     }
-    match (request.release, request.no_release) {
-        (true, false) => adoption.release = "release-please".to_string(),
-        (false, true) => adoption.release = "none".to_string(),
-        (false, false) => {}
-        (true, true) => unreachable!("clap conflicts"),
+    let (v, _) = resolve_bool_precedence(
+        request.release,
+        request.no_release,
+        None,
+        Some(adoption.uses_release_please()),
+    )
+    .map_err(|e| Error::Prompt(e.to_string()))?;
+    if let Some(v) = v {
+        adoption.release = if v { "release-please" } else { "none" }.to_string();
     }
-    match (request.deploy, request.no_deploy) {
-        (true, false) => adoption.deploy = true,
-        (false, true) => adoption.deploy = false,
-        (false, false) => {}
-        (true, true) => unreachable!("clap conflicts"),
+    let (v, _) = resolve_bool_precedence(
+        request.deploy,
+        request.no_deploy,
+        None,
+        Some(adoption.deploy),
+    )
+    .map_err(|e| Error::Prompt(e.to_string()))?;
+    if let Some(v) = v {
+        adoption.deploy = v;
     }
-    match (request.conventions, request.no_conventions) {
-        (true, false) => adoption.conventions = true,
-        (false, true) => adoption.conventions = false,
-        (false, false) => {}
-        (true, true) => unreachable!("clap conflicts"),
+    let (v, _) = resolve_bool_precedence(
+        request.conventions,
+        request.no_conventions,
+        None,
+        Some(adoption.conventions),
+    )
+    .map_err(|e| Error::Prompt(e.to_string()))?;
+    if let Some(v) = v {
+        adoption.conventions = v;
     }
 
     Ok(())

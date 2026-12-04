@@ -7,7 +7,7 @@ use std::process::ExitCode;
 
 pub use args::{
     AliasError, Field, FieldError, FieldType, Provenance, RESERVED_SHORT, ResolvedValue,
-    is_combined_short, resolve_boolean, validate_alias,
+    is_combined_short, resolve_bool_precedence, resolve_boolean, resolve_text, validate_alias,
 };
 pub use command::{
     Command, CommandContext, CommandError, CommandMetadata, CommandResult, Group,
