@@ -30,12 +30,15 @@ S10. **Non-goals/constraints (verbatim).** "Completing init/update or lock/sync 
 | ID | Specs | Route | Commit | Task |
 |---|---|---|---|---|
 | T1 | S1,S7,S9,S10 | inline | 7c38da1 | Move root version command from Core built-in greet to `crates/cli/src/commands/version.rs` (package name/version); add `cli/src/bootstrap.rs` composition root; make bins minimal; remove greet from Core built-in registry (keep module only if needed by tests, else remove). |
-| T2 | S2,S3,S4,S6,S7,S9,S10 | inline | pending-commit | Add `standards/src/application/{inspection,sources}.rs` with typed use cases/ports (no IO/CLI deps); move list/show/versions orchestration there; preserve behavior (numbering, raw bytes, sorting, origin/revision metadata, missing path, offline listing). |
-| T3 | S2,S6,S7,S8,S9,S10 | inline | pending-commit | Migrate list/show/versions to typed Core commands under `standards/src/commands/` with canonical metadata/aliases/input schema/typed mapping/presentation; add `commands/inputs/` for shared source/repo selection; register Standards group via one exported registration function. |
-| T4 | S1,S2,S5,S8,S9,S10 | inline | pending-commit | Wire CLI to exported standards registration (no per-command knowledge/raw handler); keep #11/#12 commands as explicitly labeled temporary raw adapters inside Standards (removal owner #11/#12); remove legacy enum/dispatch/RunContext legacy paths made obsolete by T1-T3. |
-| T5 | S5,S9,S10 | inline | pending-commit | Define adoption/lock/sync application interfaces (prepare/apply plans/reports) and document exact #11/#12 handoff API in `docs/architecture/migration.md`. |
-| T6 | S4,S9,S10 | inline | pending-commit | Migrate/update tests (application tests without terminal/CLI framework; registry tests invoke actual commands; integration tests for both binaries/features/aliases/json/raw/remote/download fakes); remove dead code/legacy versions functions; run full test suite. |
+| T2 | S2,S3,S4,S6,S7,S9,S10 | inline | 9da58b1 | Add `standards/src/application/{inspection,sources}.rs` with typed use cases/ports (no IO/CLI deps); move list/show/versions orchestration there; preserve behavior (numbering, raw bytes, sorting, origin/revision metadata, missing path, offline listing). |
+| T3 | S2,S6,S7,S8,S9,S10 | inline | 9da58b1 | Migrate list/show/versions to typed Core commands under `standards/src/commands/` with canonical metadata/aliases/input schema/typed mapping/presentation; add `commands/inputs/` for shared source/repo selection; register Standards group via one exported registration function. |
+| T4 | S1,S2,S5,S8,S9,S10 | inline | 9da58b1 | Wire CLI to exported standards registration (no per-command knowledge/raw handler); keep #11/#12 commands as explicitly labeled temporary raw adapters inside Standards (removal owner #11/#12); remove legacy enum/dispatch/RunContext legacy paths made obsolete by T1-T3. |
+| T5 | S5,S9,S10 | inline | 9da58b1 | Define adoption/lock/sync application interfaces (prepare/apply plans/reports) and document exact #11/#12 handoff API in `docs/architecture/migration.md`. |
+| T6 | S4,S9,S10 | inline | 9da58b1 | Migrate/update tests (application tests without terminal/CLI framework; registry tests invoke actual commands; integration tests for both binaries/features/aliases/json/raw/remote/download fakes); remove dead code/legacy versions functions; run full test suite. |
 
 ## Log
 
 - L1: User request (verbatim): "Implementa https://github.com/ailuracollective/cli/issues/24"
+- L2: Issue #24 scope/acceptance used as spec (S1-S10). Blocking deps #21/#22/#23 closed; #11/#12 remain open and own init/update/lock/sync migration.
+- L3: T1 committed as 7c38da1. T2-T6 committed as 9da58b1 (single coherent migration slice; over 400-line slice boundary recorded by commit output).
+- L4: Verification: `cargo test --workspace` pass; `cargo test -p cli --no-default-features` pass; `cargo fmt --all -- --check` clean after fmt; `cargo clippy -p cli -p core -p standards --quiet` clean.
