@@ -35,7 +35,6 @@ impl RepositoryId {
     }
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SourceSelector {
     LatestRelease,
@@ -43,7 +42,6 @@ pub enum SourceSelector {
     Rev(String),
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedSource {
     pub repository: RepositoryId,

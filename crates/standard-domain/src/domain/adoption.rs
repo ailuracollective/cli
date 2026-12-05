@@ -169,4 +169,34 @@ mod tests {
         assert_eq!(m.release, "release-please");
         assert!(!m.conventions);
     }
+
+    #[test]
+    fn preserves_all_adoption_options_in_canonical_manifest() {
+        let mut m = AdoptionManifest::defaults("acme/standards");
+        m.version = "v1.2.3".into();
+        m.apply(AdoptionInput {
+            codeowners: Decision::Set(CodeownersDecision::Owners(vec!["@acme/core".into()])),
+            policy: Decision::Set(false),
+            status_comment: Decision::Set(true),
+            comment_author: Decision::Set("AcmeBot".into()),
+            comment_token: Decision::Set("ACME_TOKEN".into()),
+            release: Decision::Set("release-please".into()),
+            deploy: Decision::Set(true),
+            conventions: Decision::Set(false),
+        });
+        assert_eq!(m.version, "v1.2.3");
+        assert_eq!(m.repo, "acme/standards");
+        assert_eq!(
+            m.codeowners,
+            CodeownersDecision::Owners(vec!["@acme/core".into()])
+        );
+        assert!(!m.policy);
+        assert!(m.status_comment);
+        assert_eq!(m.comment_author, "AcmeBot");
+        assert_eq!(m.comment_token, "ACME_TOKEN");
+        assert_eq!(m.release, "release-please");
+        assert!(m.deploy);
+        assert!(!m.conventions);
+        assert!(m.uses_release_please());
+    }
 }

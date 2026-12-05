@@ -50,6 +50,7 @@ pub struct EngineResult {
     pub materialize: MaterializeReport,
     pub adoption_plan: AdoptionPlan,
     pub adoption: AdoptionReport,
+    pub source: crate::domain::source::ResolvedSource,
     pub warnings: Vec<String>,
 }
 
@@ -140,7 +141,7 @@ pub fn run(
         resolve::resolve(&repo, &final_source, &transport, &store)?
     };
     adoption.version = resolved.reference.clone();
-    let _resolved_source = crate::domain::source::ResolvedSource {
+    let resolved_source = crate::domain::source::ResolvedSource {
         repository: repo_id,
         requested: if scope.branch {
             crate::domain::source::SourceSelector::Branch
@@ -207,6 +208,7 @@ pub fn run(
         materialize: report,
         adoption_plan,
         adoption: adoption_report,
+        source: resolved_source,
         warnings: pending,
     })
 }
