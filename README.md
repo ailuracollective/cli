@@ -19,9 +19,15 @@ cargo fmt --check
 
 ## Git Hooks
 
-Git hooks are managed by `husky-rs`. The `pre-commit` hook checks formatting
-and runs the workspace test suite. Hooks are installed automatically when
-`cargo test` builds the CLI's development dependencies.
+Git hooks are managed by `husky-rs` through the dedicated `tools` crate. The
+`pre-commit` hook checks formatting and runs the workspace test suite. Hooks
+are installed automatically when `cargo test` builds the tools crate's
+development dependencies.
+
+The `commit-msg` hook runs the `commitlint-hook` binary in the `tools` crate,
+which uses `commitlint-rs` to check Conventional Commit types against
+`.commitlintrc.yml`. Cargo builds only that tool package on first use; no
+global installation or dependency in the CLI crate is required.
 
 ## Standards CLI
 
