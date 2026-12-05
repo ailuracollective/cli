@@ -292,6 +292,7 @@ pub fn prepare(
 }
 
 /// Applies a prepared plan through workspace port. No re-read of source; no prompt.
+#[allow(clippy::result_large_err)]
 pub fn apply(
     workspace: &dyn WorkspacePort,
     plan: AdoptionPlan,

@@ -6,11 +6,9 @@ use cli_core::{
 };
 use serde::Serialize;
 
-use crate::Error;
 use crate::application::adoption::{self, AdoptionPlan, ApplyOutcome};
 use crate::commands::inputs::adoption::AdoptionInput;
 use crate::commands::shared::adoption_support::{self, AdoptionArgs, AdoptionHandoff};
-use crate::commands::shared::scope::ScopeArgs;
 
 use std::sync::Arc;
 
@@ -256,23 +254,25 @@ fn output_from(outcome: ApplyOutcome) -> InitOutput {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Error;
     use crate::application::adoption::{
         ExistingState, HandoffSelection, SnapshotContent, SourcePort, WorkspacePort,
     };
     use crate::application::sources::SourceKind;
+    use crate::commands::shared::scope::ScopeArgs;
     use crate::infrastructure::cache::Snapshot;
     use cli_core::{CommandContext, OutputFormat, PlannedCommand, Services};
     use std::sync::Arc;
 
     struct FakeWorkspace {
-        apply_calls: std::cell::RefCell<usize>,
-        writes: std::cell::RefCell<usize>,
+        apply_calls: std::sync::Mutex<usize>,
+        writes: std::sync::Mutex<usize>,
     }
     impl FakeWorkspace {
         fn new() -> Self {
             Self {
-                apply_calls: std::cell::RefCell::new(0),
-                writes: std::cell::RefCell::new(0),
+                apply_calls: std::sync::Mutex::new(0),
+                writes: std::sync::Mutex::new(0),
             }
         }
     }
@@ -311,7 +311,7 @@ mod tests {
             Ok(vec![])
         }
         fn write_file(&self, _path: &std::path::Path, _bytes: &[u8]) -> Result<(), Error> {
-            *self.writes.borrow_mut() += 1;
+            *self.writes.lock().unwrap() += 1;
             Ok(())
         }
         fn migrate_overrides(&self, _root: &std::path::Path) -> Result<(), Error> {
@@ -338,7 +338,7 @@ mod tests {
             overwrite: bool,
             dry_run: bool,
         ) -> Result<crate::infrastructure::workspace::filesystem::Report, Error> {
-            *self.apply_calls.borrow_mut() += 1;
+            *self.apply_calls.lock().unwrap() += 1;
             let mut sink: Vec<u8> = Vec::new();
             crate::infrastructure::workspace::filesystem::apply(plan, overwrite, dry_run, &mut sink)
         }
@@ -402,8 +402,8 @@ mod tests {
         let sim = PlannedCommand::simulate(&init, &plan, &mut ctx).expect("simulate");
         assert!(sim.dry_run);
         assert!(!sim.applied);
-        assert_eq!(*ws.apply_calls.borrow(), 0);
-        assert_eq!(*ws.writes.borrow(), 0);
+        assert_eq!(*ws.apply_calls.lock().unwrap(), 0);
+        assert_eq!(*ws.writes.lock().unwrap(), 0);
     }
 
     #[test]
@@ -443,7 +443,7 @@ mod tests {
         let sim = PlannedCommand::simulate(&init, &plan, &mut ctx).expect("simulate");
         assert!(sim.dry_run);
         assert!(!sim.applied);
-        assert_eq!(*ws.apply_calls.borrow(), 0);
+        assert_eq!(*ws.apply_calls.lock().unwrap(), 0);
     }
 
     #[test]
@@ -489,9 +489,11 @@ mod tests {
         };
         let mut out = Vec::new();
         let mut err = Vec::new();
-        let mut services = Services::default();
-        services.prompter = Some(&CancelPrompter);
-        services.is_tty = true;
+        let services = Services {
+            prompter: Some(&CancelPrompter),
+            is_tty: true,
+            ..Services::default()
+        };
         let mut ctx = CommandContext {
             stdout: &mut out,
             stderr: &mut err,
@@ -501,8 +503,8 @@ mod tests {
         };
         let res = PlannedCommand::prepare(&init, input, &mut ctx);
         assert!(res.is_err());
-        assert_eq!(*ws.apply_calls.borrow(), 0);
-        assert_eq!(*ws.writes.borrow(), 0);
+        assert_eq!(*ws.apply_calls.lock().unwrap(), 0);
+        assert_eq!(*ws.writes.lock().unwrap(), 0);
     }
 
     #[test]
@@ -568,7 +570,7 @@ mod tests {
         let sim = PlannedCommand::simulate(&update, &plan, &mut ctx).expect("simulate");
         assert!(sim.dry_run);
         assert!(!sim.applied);
-        assert_eq!(*ws.apply_calls.borrow(), 0);
+        assert_eq!(*ws.apply_calls.lock().unwrap(), 0);
     }
 
     struct FailApplyWorkspace(FakeWorkspace);

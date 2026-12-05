@@ -244,12 +244,12 @@ mod tests {
     use std::sync::Arc;
 
     struct FakeWorkspace {
-        apply_calls: std::cell::RefCell<usize>,
+        apply_calls: std::sync::Mutex<usize>,
     }
     impl FakeWorkspace {
         fn new() -> Self {
             Self {
-                apply_calls: std::cell::RefCell::new(0),
+                apply_calls: std::sync::Mutex::new(0),
             }
         }
     }
@@ -314,7 +314,7 @@ mod tests {
             overwrite: bool,
             dry_run: bool,
         ) -> Result<crate::infrastructure::workspace::filesystem::Report, crate::Error> {
-            *self.apply_calls.borrow_mut() += 1;
+            *self.apply_calls.lock().unwrap() += 1;
             let mut sink = Vec::new();
             crate::infrastructure::workspace::filesystem::apply(plan, overwrite, dry_run, &mut sink)
         }
@@ -374,6 +374,6 @@ mod tests {
         let sim = PlannedCommand::simulate(&cmd, &plan, &mut ctx).expect("simulate");
         assert!(sim.dry_run);
         assert!(!sim.applied);
-        assert_eq!(*ws.apply_calls.borrow(), 0);
+        assert_eq!(*ws.apply_calls.lock().unwrap(), 0);
     }
 }
