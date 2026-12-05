@@ -214,11 +214,9 @@ name = "cli-core"
 version = "0.1.0"
 dependencies = [
  "clap",
- "flate2",
  "inquire",
  "serde",
  "serde_json",
- "tar",
 ]
 
 [[package]]
@@ -1501,7 +1499,6 @@ dependencies = [
  "serde_yaml_ng",
  "thiserror",
  "toml_edit",
- "versioning",
 ]
 
 [[package]]
@@ -1520,7 +1517,6 @@ dependencies = [
  "thiserror",
  "tokio",
  "toml_edit",
- "versioning",
 ]
 
 [[package]]
@@ -1858,18 +1854,6 @@ name = "utf_types"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
-
-[[package]]
-name = "versioning"
-version = "0.1.0"
-dependencies = [
- "cli-core",
- "reqwest",
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
-]
 
 [[package]]
 name = "walkdir"

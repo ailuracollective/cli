@@ -4,5 +4,7 @@ pub mod labels;
 pub mod lockfile;
 pub mod manifest;
 pub mod overrides;
+pub mod snapshot;
 pub mod source;
 pub mod version;
+pub mod version_policy;

@@ -2,6 +2,7 @@ use crate::Error;
 use crate::RunContext;
 use crate::cli::SyncRequest;
 use crate::standard::labels::{self, DeleteReport, Label, SyncReport};
+use crate::infrastructure::github::labels as gh_labels;
 
 use super::super::ext::confirm::confirmation_policy;
 use super::super::report::{count_actions, print_delete_details, print_sync_details};
@@ -24,11 +25,11 @@ pub(in crate::commands::sync) struct GhLabelRemote;
 
 impl LabelRemote for GhLabelRemote {
     fn list(&mut self, repo: &str) -> Result<Vec<String>, Error> {
-        labels::list_remote_labels(repo).map_err(Into::into)
+        gh_labels::list_remote_labels(repo).map_err(Into::into)
     }
 
     fn sync(&mut self, repo: &str, labels: &[Label], remote: &[String]) -> SyncReport {
-        labels::sync(repo, labels, remote)
+        gh_labels::sync(repo, labels, remote)
     }
 
     fn delete_unmanaged(
@@ -39,7 +40,7 @@ impl LabelRemote for GhLabelRemote {
         keep: &[String],
         dry_run: bool,
     ) -> DeleteReport {
-        labels::delete_unmanaged_with_keep(repo, managed, remote, keep, dry_run)
+        gh_labels::delete_unmanaged_with_keep(repo, managed, remote, keep, dry_run)
     }
 }
 

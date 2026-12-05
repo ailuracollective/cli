@@ -1,1 +1,1 @@
-pub use ailura_versioning::download::version_policy::*;
+pub use super::version_policy::*;

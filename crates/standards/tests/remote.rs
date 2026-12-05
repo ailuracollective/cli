@@ -93,7 +93,7 @@ fn remote_and_download_conflict() {
 
 #[test]
 fn an_invalid_repository_is_rejected_by_the_client() {
-    let err = match standards::GitHub::new("ailuracollective") {
+    let err = match standards::infrastructure::github::sources::GitHubSource::new("ailuracollective") {
         Ok(_) => panic!("a repository without owner/name must be rejected"),
         Err(err) => err,
     };

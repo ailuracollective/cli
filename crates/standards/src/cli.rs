@@ -1,6 +1,6 @@
 use clap::Subcommand;
 
-use ailura_versioning::source::Source;
+use crate::infrastructure::cache::Source;
 
 pub use crate::commands::shared::scope::{DEFAULT_REPO, RefArgs, ScopeArgs};
 
@@ -101,12 +101,20 @@ impl Standards {
     }
 
     pub fn source(&self) -> Source {
-        self.scope.source()
+        match self.scope.source() {
+            ailura_standard::domain::source::Source::LatestRelease => Source::LatestRelease,
+            ailura_standard::domain::source::Source::Branch => Source::Branch,
+            ailura_standard::domain::source::Source::Rev(v) => Source::Rev(v),
+        }
     }
 
     /// Explicit flags win over the version pinned in the repository record.
     pub fn source_with(&self, pinned: Option<&str>) -> Source {
-        self.scope.source_with(pinned)
+        match self.scope.source_with(pinned) {
+            ailura_standard::domain::source::Source::LatestRelease => Source::LatestRelease,
+            ailura_standard::domain::source::Source::Branch => Source::Branch,
+            ailura_standard::domain::source::Source::Rev(v) => Source::Rev(v),
+        }
     }
 }
 
@@ -434,7 +442,7 @@ pub struct SyncRequest {
 #[cfg(test)]
 mod tests {
     use super::{DEFAULT_REPO, Standards, VersionsIntent, VersionsRequest};
-    use ailura_versioning::source::Source;
+    use crate::infrastructure::cache::Source;
 
     #[test]
     fn versions_flags_collapse_into_one_intent() {

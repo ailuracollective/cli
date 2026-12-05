@@ -83,10 +83,18 @@ pub fn parse_toml_manifest(text: &str) -> Result<Vec<Label>, Error> {
 
 /// Read canonical labels from the selected Standards revision.
 pub fn load_canonical_labels(
-    snapshot: &ailura_versioning::snapshot::Snapshot,
+    snapshot: &crate::domain::snapshot::Snapshot,
 ) -> Result<Vec<Label>, Error> {
     let toml_path = ".ailura/standards/labels.toml";
-    let text = snapshot.read(toml_path)?;
+    let text = snapshot.read(toml_path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            Error::LabelManifest { reason: format!("not found: {toml_path}") }
+        } else if e.kind() == std::io::ErrorKind::InvalidData {
+            Error::LabelManifest { reason: format!("not utf-8: {toml_path}") }
+        } else {
+            Error::Io(e)
+        }
+    })?;
     parse_toml_manifest(&text)
 }
 

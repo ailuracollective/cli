@@ -7,9 +7,9 @@ use crate::standard::labels;
 use crate::standard::lockfile::{self, LockSource, Lockfile};
 use crate::standard::manifest::{self, Manifest};
 use crate::standard::overrides;
-use ailura_versioning::resolve;
-use ailura_versioning::source::Source;
-use ailura_versioning::store::Store;
+use crate::application::sources::{self, CachePolicy, SourceKind};
+use crate::infrastructure::cache::Store;
+use crate::infrastructure::github::sources::GitHubSource;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LockOutput {
@@ -34,23 +34,25 @@ pub fn run(
     };
 
     let repo = group.repo().to_string();
-    let transport = crate::GitHub::new(&repo)?;
-    let store = Store::open()?;
+    let transport = GitHubSource::new(&repo).map_err(crate::commands::shared::runtime::map_source_error)?;
+    let store = Store::open().map_err(crate::commands::shared::runtime::map_cache_error)?;
     let source = if group.branch {
-        Source::Branch
+        SourceKind::Branch
     } else if let Some(rev) = &group.rev {
-        Source::Rev(rev.clone())
+        SourceKind::Rev(rev.clone())
     } else if loaded.manifest.is_rolling() {
-        Source::Branch
+        SourceKind::Branch
     } else if let Some(v) = &loaded.manifest.source.version {
-        Source::Rev(v.clone())
+        SourceKind::Rev(v.clone())
     } else {
-        Source::LatestRelease
+        SourceKind::LatestRelease
     };
 
-    let resolved = resolve::resolve(&repo, &source, &transport, &store)?;
+    let cache = if request.dry_run { CachePolicy::ReadOnly } else { CachePolicy::ReadWrite };
+    let resolved = sources::resolve(&repo, &source, &transport, &store, cache)
+        .map_err(crate::commands::shared::runtime::map_source_error)?;
 
-    let core = labels::load_canonical_labels(&resolved.snapshot)?;
+    let core = labels::load_canonical_labels(resolved.snapshot.inner())?;
     let mut local = overrides::load(root)?.config;
     let existing_labels_path = root.join(".github/labels.yml");
     if existing_labels_path.is_file() {

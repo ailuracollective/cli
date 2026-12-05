@@ -1,7 +1,5 @@
 pub mod adapters;
 pub mod command;
-/// Temporary: survives until infrastructure migration (#21/#23). Do not expand.
-pub mod content;
 pub mod error;
 pub mod execution;
 pub mod input;

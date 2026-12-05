@@ -5,9 +5,9 @@ pub mod scope;
 use serde::Serialize;
 
 use crate::Error;
+use crate::application::sources::{self, CachePolicy, SourceKind};
 use crate::cli::ScopeArgs;
-use ailura_versioning::resolve;
-use ailura_versioning::snapshot::{Entry, Snapshot};
+use crate::infrastructure::cache::{Entry, Snapshot};
 
 /// The standard lives at this path inside the repository.
 pub const STANDARD_PATH: &str = ".github";
@@ -36,7 +36,18 @@ pub fn artifact_from_entry(entry: &Entry) -> Artifact {
 
 pub fn snapshot_from_scope(scope: &ScopeArgs) -> Result<(Snapshot, String), Error> {
     let (transport, store) = runtime::compose(scope.repo())?;
-    resolve::snapshot(scope.repo(), &scope.source(), &transport, &store).map_err(Into::into)
+    let source = to_source_kind(&scope.source());
+    let resolved = sources::resolve(scope.repo(), &source, &transport, &store, CachePolicy::ReadWrite)
+        .map_err(runtime::map_source_error)?;
+    Ok((resolved.snapshot, resolved.reference))
+}
+
+pub fn to_source_kind(source: &ailura_standard::domain::source::Source) -> SourceKind {
+    match source {
+        ailura_standard::domain::source::Source::LatestRelease => SourceKind::LatestRelease,
+        ailura_standard::domain::source::Source::Branch => SourceKind::Branch,
+        ailura_standard::domain::source::Source::Rev(v) => SourceKind::Rev(v.clone()),
+    }
 }
 
 pub fn split_origin(origin: &str) -> (String, String) {

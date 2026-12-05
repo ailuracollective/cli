@@ -1,7 +1,6 @@
-use std::process::Command;
-
 use crate::Error;
 use crate::cli::SyncTarget;
+use crate::infrastructure::git::repository;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::commands::sync) struct TargetRepo {
@@ -66,77 +65,20 @@ pub(in crate::commands::sync) fn target_decision(
 }
 
 pub(in crate::commands::sync) fn current_target_repo() -> Option<String> {
-    let output = Command::new("git")
-        .args(["remote", "get-url", "origin"])
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let remote = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if remote.is_empty() {
-        return None;
-    }
-    github_slug_from_remote(&remote).ok()
+    repository::current_origin_github_repo()
 }
 
 pub(in crate::commands::sync) fn parse_target_repo(repo: &str) -> Result<String, Error> {
-    github_slug_from_remote(repo).or_else(|_| {
-        let trimmed = repo.trim();
-        if is_owner_repo(trimmed) {
-            Ok(trimmed.to_string())
-        } else {
-            Err(Error::Repo {
-                value: repo.to_string(),
-            })
-        }
-    })
-}
-
-fn github_slug_from_remote(remote: &str) -> Result<String, Error> {
-    let remote = remote.trim();
-    let path = if let Some(path) = remote
-        .strip_prefix("https://github.com/")
-        .or_else(|| remote.strip_prefix("http://github.com/"))
-        .or_else(|| remote.strip_prefix("ssh://git@github.com/"))
-    {
-        path
-    } else if let Some(path) = remote.strip_prefix("git@github.com:") {
-        path
-    } else {
-        return Err(Error::Repo {
-            value: remote.to_string(),
-        });
-    };
-
-    let slug = path.trim_end_matches('/').trim_end_matches(".git");
-    if is_owner_repo(slug) {
-        Ok(slug.to_string())
-    } else {
-        Err(Error::Repo {
-            value: remote.to_string(),
-        })
-    }
-}
-
-fn is_owner_repo(value: &str) -> bool {
-    let mut parts = value.split('/');
-    let Some(owner) = parts.next() else {
-        return false;
-    };
-    let Some(repo) = parts.next() else {
-        return false;
-    };
-    !owner.is_empty() && !repo.is_empty() && parts.next().is_none()
+    repository::parse_github_repo(repo).map_err(|value| Error::Repo { value })
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        TargetDecision, TargetRepo, github_slug_from_remote, is_owner_repo, parse_target_repo,
-        target_decision,
+        TargetDecision, TargetRepo, parse_target_repo, target_decision,
     };
     use crate::cli::SyncTarget;
+    use crate::infrastructure::git::repository::{github_slug_from_remote, is_owner_repo};
 
     #[test]
     fn an_ambiguous_named_target_errors_non_interactively() {

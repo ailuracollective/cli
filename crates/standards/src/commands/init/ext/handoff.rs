@@ -4,7 +4,7 @@ use std::process::{Command, Stdio};
 use cli_core::{InquirePrompter, Prompter};
 
 use crate::Error;
-use ailura_versioning::snapshot::Snapshot;
+use crate::infrastructure::cache::Snapshot;
 
 /// The prompt the standard ships for the part a literal copy cannot do.
 ///
@@ -30,7 +30,7 @@ pub(super) enum Delivery {
 /// Shows, copies, or ignores the adoption's remaining work.
 pub(crate) fn emit_common(
     snapshot: &Snapshot,
-    request: &crate::standard::engine::CommonRequest,
+    request: &crate::application::engine::CommonRequest,
     ctx: &mut crate::RunContext<'_>,
 ) -> Result<(), Error> {
     let delivery = match decided_by_flags_common(request) {
@@ -75,7 +75,7 @@ pub(crate) fn emit_common(
 }
 
 /// A flag answers the question; only an explicit one silences the prompt.
-fn decided_by_flags_common(request: &crate::standard::engine::CommonRequest) -> Option<Delivery> {
+fn decided_by_flags_common(request: &crate::application::engine::CommonRequest) -> Option<Delivery> {
     if request.no_handoff {
         Some(Delivery::Nothing)
     } else if request.clipboard {
@@ -190,9 +190,9 @@ mod tests {
 
     use super::{Delivery, HANDOFF, decided_by_flags_common, emit_common};
     use crate::cli::InitRequest;
-    use crate::standard::engine::CommonRequest;
+    use crate::application::engine::CommonRequest;
     use crate::test_support::TempDir;
-    use ailura_versioning::snapshot::Snapshot;
+    use crate::infrastructure::cache::Snapshot;
 
     fn request() -> InitRequest {
         InitRequest {

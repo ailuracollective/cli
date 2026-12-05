@@ -8,7 +8,7 @@ use crate::commands::shared::{
     AILURA_STANDARD_PATH, Artifact, STANDARD_PATH, artifact_from_entry, snapshot_from_scope,
     split_origin,
 };
-use ailura_versioning::snapshot::Snapshot;
+use crate::infrastructure::cache::Snapshot;
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct ListRoot {
@@ -103,7 +103,7 @@ mod tests {
 
     use super::build_list;
     use crate::test_support::TempDir;
-    use ailura_versioning::snapshot::Snapshot;
+    use crate::infrastructure::cache::Snapshot;
 
     fn snapshot() -> (TempDir, Snapshot) {
         let temp = TempDir::new();

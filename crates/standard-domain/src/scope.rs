@@ -1,4 +1,4 @@
-use ailura_versioning::source::Source;
+use crate::domain::source::Source;
 
 /// The repository that holds the canonical standard.
 pub const DEFAULT_REPO: &str = "ailuracollective/standards";

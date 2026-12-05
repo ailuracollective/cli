@@ -6,7 +6,7 @@ use crate::Error;
 use crate::commands::init::input::owners;
 use crate::standard::adoption::Adoption;
 use crate::standard::domain::adoption::{AdoptionInput, CodeownersDecision, Decision};
-use crate::standard::materialize::Plan;
+use crate::infrastructure::workspace::filesystem::Plan;
 
 /// Asks every answer a flag did not already provide.
 ///
@@ -14,7 +14,7 @@ use crate::standard::materialize::Plan;
 /// what to do with the answers.
 pub(crate) fn ask_common(
     adoption: &mut Adoption,
-    request: &crate::standard::engine::CommonRequest,
+    request: &crate::application::engine::CommonRequest,
     ask_version: bool,
 ) -> Result<(), Error> {
     // interactive mode already resolved by caller; this function is only called in interactive mode.

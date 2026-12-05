@@ -1,15 +1,13 @@
 pub mod adoption;
 pub mod catalog;
 pub mod config;
-pub mod engine;
-pub mod lockfile;
-pub mod manifest;
-pub mod materialize;
-pub mod overrides;
-pub mod render;
 pub mod scope;
 
 pub mod domain;
+pub mod infrastructure;
+pub mod manifest;
+pub mod lockfile;
+pub mod overrides;
 
 pub mod labels;
 
@@ -93,29 +91,6 @@ impl From<labels::Error> for Error {
     }
 }
 
-impl From<ailura_versioning::Error> for Error {
-    fn from(err: ailura_versioning::Error) -> Self {
-        match err {
-            ailura_versioning::Error::Repo { value } => Self::Repo { value },
-            ailura_versioning::Error::NoRelease { repo } => Self::NoRelease { repo },
-            ailura_versioning::Error::NoSuchVersion { repo, reference } => {
-                Self::NoSuchVersion { repo, reference }
-            }
-            ailura_versioning::Error::NoVersionNumber {
-                requested,
-                available,
-            } => Self::NoVersionNumber {
-                requested,
-                available,
-            },
-            ailura_versioning::Error::NoConfigHome => Self::NoConfigHome,
-            ailura_versioning::Error::Remote(msg) => Self::Remote(msg),
-            ailura_versioning::Error::NotFound { path } => Self::NotFound { path },
-            ailura_versioning::Error::NotText { path } => Self::NotText { path },
-            ailura_versioning::Error::Io(e) => Self::Io(e),
-        }
-    }
-}
 
 /// Context passed through command execution.
 pub struct RunContext<'a> {

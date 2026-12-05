@@ -2,14 +2,12 @@ mod effective;
 mod local;
 mod manifest;
 mod protect;
-mod remote;
 
 pub use crate::domain::labels::reconciliation::plan_changes;
 pub use effective::{case_mismatches, detect_collisions, effective_labels, unmanaged_label_names};
 pub use local::{LabelOverride, LocalConfig, OverrideField, parse_local_config};
 pub use manifest::{load_canonical_labels, parse_manifest, render_yaml};
 pub use protect::{deletion_limit, deletion_plan, deletion_threshold_exceeded};
-pub use remote::{delete_unmanaged_with_keep, list_remote_labels, sync};
 
 pub use crate::domain::labels::composition::{AILURA_CUSTOM_MARKER, AILURA_MARKER};
 pub use crate::domain::overrides::Label;
@@ -67,22 +65,7 @@ impl DeleteReport {
 
 pub use crate::domain::labels::reconciliation::CaseMismatch;
 
-impl From<ailura_versioning::Error> for Error {
-    fn from(err: ailura_versioning::Error) -> Self {
-        match err {
-            ailura_versioning::Error::NotFound { path } => Self::LabelManifest {
-                reason: format!("not found: {path}"),
-            },
-            ailura_versioning::Error::NotText { path } => Self::LabelManifest {
-                reason: format!("not utf-8: {path}"),
-            },
-            ailura_versioning::Error::Io(e) => Self::Io(e),
-            other => Self::LabelManifest {
-                reason: other.to_string(),
-            },
-        }
-    }
-}
+
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

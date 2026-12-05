@@ -42,6 +42,20 @@ pub enum SourceSelector {
     Rev(String),
 }
 
+/// Which version of a remote resource to read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    LatestRelease,
+    Branch,
+    Rev(String),
+}
+
+impl Source {
+    pub fn is_mutable(&self) -> bool {
+        matches!(self, Self::Branch)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedSource {
     pub repository: RepositoryId,

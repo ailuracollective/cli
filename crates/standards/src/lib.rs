@@ -3,7 +3,9 @@ use std::process::ExitCode;
 
 pub(crate) use cli::Standards;
 mod cli;
+pub mod application;
 pub mod commands;
+pub mod infrastructure;
 pub use ailura_standard as standard;
 pub use ailura_standard::RunContext;
 
@@ -15,11 +17,9 @@ pub use cli::{
     Standards as Group, SyncRequest, SyncTarget, UpdateRequest, VersionsIntent, VersionsRequest,
 };
 
-pub use ailura_versioning::github::GitHub;
-pub use ailura_versioning::provision::Transport;
-pub use ailura_versioning::snapshot::{Entry, Snapshot};
-pub use ailura_versioning::source::Source;
-pub use ailura_versioning::store::Store;
+pub use crate::infrastructure::cache::{Entry, Snapshot};
+pub use crate::infrastructure::cache::Source;
+pub use crate::infrastructure::cache::Store;
 pub use standard::adoption::{Adoption, CodeownersMode};
 pub use standard::config::{Config, FILE_NAMES};
 pub use standard::labels::{
@@ -117,29 +117,6 @@ pub enum Error {
     Io(#[from] std::io::Error),
 }
 
-impl From<ailura_versioning::Error> for Error {
-    fn from(err: ailura_versioning::Error) -> Self {
-        match err {
-            ailura_versioning::Error::Repo { value } => Self::Repo { value },
-            ailura_versioning::Error::NoRelease { repo } => Self::NoRelease { repo },
-            ailura_versioning::Error::NoSuchVersion { repo, reference } => {
-                Self::NoSuchVersion { repo, reference }
-            }
-            ailura_versioning::Error::NoVersionNumber {
-                requested,
-                available,
-            } => Self::NoVersionNumber {
-                requested,
-                available,
-            },
-            ailura_versioning::Error::NoConfigHome => Self::NoConfigHome,
-            ailura_versioning::Error::Remote(msg) => Self::Remote(msg),
-            ailura_versioning::Error::NotFound { path } => Self::NotFound { path },
-            ailura_versioning::Error::NotText { path } => Self::NotText { path },
-            ailura_versioning::Error::Io(e) => Self::Io(e),
-        }
-    }
-}
 
 impl From<ailura_standard::labels::Error> for Error {
     fn from(err: ailura_standard::labels::Error) -> Self {
@@ -208,6 +185,19 @@ impl From<ailura_standard::Error> for Error {
         }
     }
 }
+
+impl From<crate::infrastructure::cache::CacheError> for Error {
+    fn from(err: crate::infrastructure::cache::CacheError) -> Self {
+        crate::commands::shared::runtime::map_cache_error(err)
+    }
+}
+
+impl From<crate::application::ports::SourceError> for Error {
+    fn from(err: crate::application::ports::SourceError) -> Self {
+        crate::commands::shared::runtime::map_source_error(err)
+    }
+}
+
 
 impl Error {
     pub fn code(&self) -> &'static str {

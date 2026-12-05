@@ -9,7 +9,6 @@ name = "ailura_standard"
 
 [dependencies]
 cli-core = { workspace = true }
-versioning = { path = "../versioning" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 serde_yaml_ng = { workspace = true }
