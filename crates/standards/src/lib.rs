@@ -1,10 +1,9 @@
 use std::io::Write;
-use std::process::ExitCode;
 
-use cli::{Command, Standards};
-
+pub mod application;
 mod cli;
 mod commands;
+mod infrastructure;
 mod standard;
 mod version;
 
@@ -156,24 +155,8 @@ impl Error {
     }
 }
 
-/// Entry point: one arm per user capability, nothing else.
-pub fn run(group: Standards, stdout: &mut impl Write, stderr: &mut impl Write) -> ExitCode {
-    let mut ctx = RunContext {
-        stdout,
-        stderr,
-        format: ailura_core::OutputFormat::Human,
-        verbose: false,
-    };
-    match execute(&group, &mut ctx) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(err) => {
-            let _ = writeln!(ctx.stderr, "error: {err}");
-            ExitCode::FAILURE
-        }
-    }
-}
-
 /// Context passed through standards command execution.
+/// TEMPORARY (#24, removal owner #11/#12): kept for init/update/lock/sync until migrated.
 pub struct RunContext<'a> {
     pub stdout: &'a mut dyn Write,
     pub stderr: &'a mut dyn Write,
@@ -193,66 +176,237 @@ impl<'a> RunContext<'a> {
     }
 }
 
-pub fn execute(group: &Standards, ctx: &mut RunContext<'_>) -> Result<(), Error> {
-    match &group.command {
-        Command::List => commands::artifacts::list(group, ctx),
-        Command::Show { path } => commands::artifacts::show(group, path, ctx),
-        Command::Versions(request) => commands::versions::run(group, request, ctx),
-        Command::Init(request) => commands::init::run(group, request, ctx),
-        Command::Update(request) => commands::update::run(group, request, ctx),
-        Command::Lock(request) => commands::lock::run(group, request, ctx),
-        Command::Sync(request) => commands::sync::run(group, request, ctx),
-    }
-}
-
 /// Registers the Standards command group into the CLI registry.
 ///
-/// This is the single exported registration function for the Standards module.
-/// CLI composition calls this; it owns no per-command types.
-/// TEMPORARY (#24, removal owner #11/#12): init/update/lock/sync are still
-/// dispatched through the legacy raw adapter inside this group. list/show/versions
-/// are migrated to typed commands.
-pub fn register(registry: &mut ailura_core::Registry) -> Result<(), ailura_core::RegistrationError> {
-    use ailura_core::{CommandContext, CommandError, CommandMetadata, OutputFormat};
-    use clap::{ArgMatches, Args, FromArgMatches};
+/// Single exported standards registration function. CLI composition calls this.
+pub fn register(
+    registry: &mut ailura_core::Registry,
+) -> Result<(), ailura_core::RegistrationError> {
+    register_with(
+        registry,
+        infrastructure::LiveSnapshotSource,
+        infrastructure::LiveVersionSources,
+    )
+}
 
-    let metadata = CommandMetadata::new(
+/// Registers Standards with injected ports (DI for tests/bootstrap).
+pub fn register_with<S, V>(
+    registry: &mut ailura_core::Registry,
+    snapshot: S,
+    versions: V,
+) -> Result<(), ailura_core::RegistrationError>
+where
+    S: application::inspection::SnapshotSource + Send + Sync + Clone + 'static,
+    V: application::sources::VersionSources + Send + Sync + Clone + 'static,
+{
+    use ailura_core::Group;
+
+    let mut group = Group::new(
         "standards",
         "Inspect the GitHub standard used across ailuracollective repositories.",
     )
     .with_aliases(&["s"]);
 
-    let command = cli::Standards::augment_args(clap::Command::new("standards"))
-        .disable_help_subcommand(true)
-        .subcommand_required(true)
-        .arg_required_else_help(true);
+    group.register(commands::list::ListCommand(snapshot.clone()))?;
+    group.register(commands::show::ShowCommand(snapshot))?;
+    group.register(commands::versions::VersionsCommand(versions))?;
 
-    fn handler(matches: &ArgMatches, ctx: &mut CommandContext<'_>) -> Result<(), CommandError> {
-        let group = cli::Standards::from_arg_matches(matches)
-            .map_err(|err| CommandError::invalid_usage(err.to_string()))?;
+    // TEMPORARY (#24, removal owner #11/#12): raw adapters for init/update/lock/sync.
+    // #11 owns init/update migration; #12 owns lock/sync migration.
+    register_legacy_init_update_lock_sync(&mut group)?;
 
-        let supported = group.supported_formats();
-        if !supported.contains(&ctx.format) {
-            return Err(CommandError::invalid_usage(format!(
-                "output format '{}' is not supported by this command",
-                ctx.format.as_str()
-            )));
-        }
-
-        let mut run_ctx = RunContext {
-            stdout: ctx.stdout,
-            stderr: ctx.stderr,
-            format: ctx.format,
-            verbose: ctx.verbose,
-        };
-        execute(&group, &mut run_ctx).map_err(|e| e.to_command_error())
-    }
-
-    registry.register_raw_with_formats(
-        metadata,
-        command,
-        &[OutputFormat::Human, OutputFormat::Json, OutputFormat::Raw],
-        handler,
-    )?;
+    registry.register_group(group)?;
     Ok(())
+}
+
+/// TEMPORARY (#24, removal owner #11/#12): legacy raw adapters for init/update/lock/sync.
+fn register_legacy_init_update_lock_sync(
+    group: &mut ailura_core::Group,
+) -> Result<(), ailura_core::RegistrationError> {
+    use ailura_core::{CommandContext, CommandError, CommandMetadata, OutputFormat};
+    use clap::ArgMatches;
+
+    // init
+    {
+        let metadata = CommandMetadata::new("init", "Adopt the standard in this repository.")
+            .with_aliases(&["i"]);
+        let cmd = commands::init::schema::augment_args(clap::Command::new("init"))
+            .arg(repo_arg())
+            .arg(branch_arg())
+            .arg(rev_arg())
+            .disable_help_subcommand(true);
+        fn handler(matches: &ArgMatches, ctx: &mut CommandContext<'_>) -> Result<(), CommandError> {
+            let request = commands::init::schema::from_arg_matches(matches)
+                .map_err(|e| CommandError::invalid_usage(e.to_string()))?;
+            let group = legacy_group_from_matches(matches);
+            let mut run_ctx = RunContext {
+                stdout: ctx.stdout,
+                stderr: ctx.stderr,
+                format: ctx.format,
+                verbose: ctx.verbose,
+            };
+            commands::init::run(&group, &request, &mut run_ctx).map_err(|e| e.to_command_error())
+        }
+        group.register_raw(
+            metadata,
+            cmd,
+            &[OutputFormat::Human, OutputFormat::Json],
+            handler,
+        )?;
+    }
+    // update
+    {
+        let metadata =
+            CommandMetadata::new("update", "Update an existing adoption.").with_aliases(&["u"]);
+        let cmd = commands::init::schema::augment_args(clap::Command::new("update"))
+            .arg(repo_arg())
+            .arg(branch_arg())
+            .arg(rev_arg())
+            .disable_help_subcommand(true);
+        fn handler(matches: &ArgMatches, ctx: &mut CommandContext<'_>) -> Result<(), CommandError> {
+            let req = commands::init::schema::from_arg_matches(matches)
+                .map_err(|e| CommandError::invalid_usage(e.to_string()))?;
+            let request = cli::UpdateRequest {
+                path: req.path,
+                non_interactive: req.non_interactive,
+                interactive: req.interactive,
+                codeowners: req.codeowners,
+                no_codeowners: req.no_codeowners,
+                policy: req.policy,
+                no_policy: req.no_policy,
+                status_comment: req.status_comment,
+                no_status_comment: req.no_status_comment,
+                comment_author: req.comment_author,
+                comment_token: req.comment_token,
+                release: req.release,
+                no_release: req.no_release,
+                deploy: req.deploy,
+                no_deploy: req.no_deploy,
+                conventions: req.conventions,
+                no_conventions: req.no_conventions,
+                dry_run: req.dry_run,
+                force: req.force,
+                clipboard: req.clipboard,
+                no_handoff: req.no_handoff,
+            };
+            let group = legacy_group_from_matches(matches);
+            let mut run_ctx = RunContext {
+                stdout: ctx.stdout,
+                stderr: ctx.stderr,
+                format: ctx.format,
+                verbose: ctx.verbose,
+            };
+            commands::update::run(&group, &request, &mut run_ctx).map_err(|e| e.to_command_error())
+        }
+        group.register_raw(
+            metadata,
+            cmd,
+            &[OutputFormat::Human, OutputFormat::Json],
+            handler,
+        )?;
+    }
+    // lock
+    {
+        let metadata =
+            CommandMetadata::new("lock", "Finalize the adoption record.").with_aliases(&["l"]);
+        let cmd = clap::Command::new("lock")
+            .about("Finalize the adoption record.")
+            .arg(
+                clap::Arg::new("path")
+                    .long("path")
+                    .value_name("DIR")
+                    .default_value(".")
+                    .value_parser(clap::value_parser!(std::path::PathBuf)),
+            )
+            .arg(
+                clap::Arg::new("dry_run")
+                    .long("dry-run")
+                    .action(clap::ArgAction::SetTrue),
+            )
+            .arg(repo_arg())
+            .arg(branch_arg())
+            .arg(rev_arg())
+            .disable_help_subcommand(true);
+        fn handler(matches: &ArgMatches, ctx: &mut CommandContext<'_>) -> Result<(), CommandError> {
+            let request = cli::LockRequest {
+                path: matches
+                    .get_one::<std::path::PathBuf>("path")
+                    .cloned()
+                    .unwrap_or_else(|| ".".into()),
+                dry_run: matches.get_flag("dry_run"),
+            };
+            let group = legacy_group_from_matches(matches);
+            let mut run_ctx = RunContext {
+                stdout: ctx.stdout,
+                stderr: ctx.stderr,
+                format: ctx.format,
+                verbose: ctx.verbose,
+            };
+            commands::lock::run(&group, &request, &mut run_ctx).map_err(|e| e.to_command_error())
+        }
+        group.register_raw(
+            metadata,
+            cmd,
+            &[OutputFormat::Human, OutputFormat::Json],
+            handler,
+        )?;
+    }
+    // sync
+    {
+        let metadata = CommandMetadata::new("sync", "Sync standard labels.").with_aliases(&["sy"]);
+        let cmd = commands::sync::schema::augment_args(clap::Command::new("sync"))
+            .arg(repo_arg())
+            .arg(branch_arg())
+            .arg(rev_arg())
+            .disable_help_subcommand(true);
+        fn handler(matches: &ArgMatches, ctx: &mut CommandContext<'_>) -> Result<(), CommandError> {
+            let request = commands::sync::schema::from_arg_matches(matches)
+                .map_err(|e| CommandError::invalid_usage(e.to_string()))?;
+            let group = legacy_group_from_matches(matches);
+            let mut run_ctx = RunContext {
+                stdout: ctx.stdout,
+                stderr: ctx.stderr,
+                format: ctx.format,
+                verbose: ctx.verbose,
+            };
+            commands::sync::run(&group, &request, &mut run_ctx).map_err(|e| e.to_command_error())
+        }
+        group.register_raw(
+            metadata,
+            cmd,
+            &[OutputFormat::Human, OutputFormat::Json],
+            handler,
+        )?;
+    }
+    Ok(())
+}
+
+fn repo_arg() -> clap::Arg {
+    clap::Arg::new("repo")
+        .long("repo")
+        .global(false)
+        .value_name("OWNER/NAME")
+}
+fn branch_arg() -> clap::Arg {
+    clap::Arg::new("branch")
+        .long("branch")
+        .global(false)
+        .action(clap::ArgAction::SetTrue)
+        .conflicts_with("rev")
+}
+fn rev_arg() -> clap::Arg {
+    clap::Arg::new("rev")
+        .long("rev")
+        .global(false)
+        .value_name("REF")
+}
+
+fn legacy_group_from_matches(matches: &clap::ArgMatches) -> cli::Standards {
+    cli::Standards {
+        repo: matches.get_one::<String>("repo").cloned(),
+        branch: matches.get_flag("branch"),
+        rev: matches.get_one::<String>("rev").cloned(),
+        // TEMPORARY (#24, removal owner #11/#12): dummy command; init/update/lock/sync only read repo/source.
+        command: cli::Command::List,
+    }
 }

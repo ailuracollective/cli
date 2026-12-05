@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-use ailura_core::{run_with_registry, Command, Registry};
+use ailura_core::{Command, Registry, run_with_registry};
 
 struct Output {
     code: ExitCode,
