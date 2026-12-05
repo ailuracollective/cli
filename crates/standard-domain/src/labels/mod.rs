@@ -4,6 +4,7 @@ mod manifest;
 mod protect;
 mod remote;
 
+pub use crate::domain::labels::reconciliation::plan_changes;
 pub use effective::{case_mismatches, detect_collisions, effective_labels, unmanaged_label_names};
 pub use local::{LabelOverride, LocalConfig, OverrideField, parse_local_config};
 pub use manifest::{load_canonical_labels, parse_manifest, render_yaml};
