@@ -1,10 +1,9 @@
-use std::io::{IsTerminal, Write};
+use std::io::IsTerminal;
 
 use cli_core::{InquirePrompter, Prompter};
 
 use crate::Error;
 use crate::commands::init::input::owners;
-use crate::infrastructure::workspace::filesystem::Plan;
 use crate::standard::adoption::Adoption;
 use crate::standard::domain::adoption::{AdoptionInput, CodeownersDecision, Decision};
 
@@ -135,25 +134,6 @@ pub(crate) fn ask_common(
 }
 
 /// Shows the conflicting files and asks whether to overwrite them.
-#[allow(dead_code)]
-pub(crate) fn confirm_overwrite(
-    plan: &Plan,
-    stdout: &mut (impl Write + ?Sized),
-) -> Result<bool, Error> {
-    let conflicts = plan.conflicts();
-    let _ = writeln!(
-        stdout,
-        "{} file(s) differ from the standard:",
-        conflicts.len()
-    );
-    for path in &conflicts {
-        let _ = writeln!(stdout, "  {path}");
-    }
-
-    let p = InquirePrompter;
-    p.confirm("Overwrite them?", false).map_err(map_prompt)
-}
-
 fn map_prompt(err: cli_core::PromptError) -> Error {
     match err {
         cli_core::PromptError::Cancelled => Error::Prompt("cancelled".to_string()),
