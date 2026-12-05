@@ -81,7 +81,6 @@ impl Adoption {
         }
     }
 
-
     pub fn from_domain(manifest: crate::domain::adoption::AdoptionManifest) -> Self {
         Self {
             version: manifest.version,

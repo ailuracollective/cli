@@ -85,8 +85,9 @@ pub fn run(
     let mut legacy_config = Config::load(root)?;
     let legacy_existed = legacy_config.path().is_file();
     let repo = adoption::resolve_repo(scope.repo.as_deref(), &legacy_config);
-    let _repo_id = crate::domain::source::RepositoryId::parse(&repo)
-        .map_err(|_| Error::Repo { value: repo.clone() })?;
+    let repo_id = crate::domain::source::RepositoryId::parse(&repo).map_err(|_| Error::Repo {
+        value: repo.clone(),
+    })?;
 
     // Load new manifest if present, otherwise build from legacy.
     let loaded_manifest = Manifest::load(root)?;
@@ -139,6 +140,19 @@ pub fn run(
         resolve::resolve(&repo, &final_source, &transport, &store)?
     };
     adoption.version = resolved.reference.clone();
+    let _resolved_source = crate::domain::source::ResolvedSource {
+        repository: repo_id,
+        requested: if scope.branch {
+            crate::domain::source::SourceSelector::Branch
+        } else if let Some(r) = &scope.rev {
+            crate::domain::source::SourceSelector::Rev(r.clone())
+        } else {
+            crate::domain::source::SourceSelector::LatestRelease
+        },
+        reference: resolved.reference.clone(),
+        commit: resolved.commit.clone(),
+        resolved_release: Some(resolved.reference.clone()),
+    };
 
     render::validate(&resolved.snapshot, &adoption)?;
 

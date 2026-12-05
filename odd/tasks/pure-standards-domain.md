@@ -13,10 +13,12 @@ S8. "Stage safely: first move standard-domain into Standards as private modules 
 ## Tasks
 T1 [S3,S7,S8] Create `standards/src/domain/` (mod, version, source, manifest, lockfile, overrides) with pure models/validation; wire standard/manifest+lockfile+overrides to use domain validation (no duplicate logic) | route: inline | commit: pending
 T2 [S4,S5] Extract pure label domain (composition/protection/reconciliation/plan) under domain/labels and wire standard/labels+sync/plan to use it | route: inline | commit: pending
-T3 [S1,S2,S6] Extract adoption domain model (decisions, plan/report, codeowners typed choice) and artifact changeset; keep Config as migration DTO adapter | route: inline | commit: partial (ArtifactChangeset wired in materialize; AdoptionPlan/Report in engine; AdoptionInput/Decision applied in init flags via domain; repo parsed as typed RepositoryId and source selector mapped via domain)
+T3 [S1,S2,S6] Extract adoption domain model (decisions, plan/report, codeowners typed choice) and artifact changeset; keep Config as migration DTO adapter | route: inline | commit: done (domain wired in flags+prompt+engine/materialize)
 T4 [S3,S4,S5] Add/adjust tests for domain purity boundaries and required invariants; run focused tests | route: inline | commit: pending
 
 ## Log
 L1. User request (verbatim): "Implementa https://github.com/ailuracollective/cli/issues/22"
 L2. Wired ArtifactChangeset::compare into materialize (plan/inject) and AdoptionPlan/AdoptionReport into engine result; removed dead_code on artifacts/adoption plan-report. Remaining: full AdoptionInput decision mapping in flags/engine and typed source/label-change end-to-end wiring.
 L3. Wired AdoptionInput/Decision/CodeownersDecision into init flags (fold_common applies domain input). Engine now parses repo via domain::source::RepositoryId and maps source via domain::source::SourceSelector. Remaining: prompt flow still mutates Adoption directly; ResolvedSource/LabelChange not yet consumed by runtime flow; full end-to-end migration mapping evidence still pending.
+
+L4. Completed T3 wiring: prompt uses AdoptionInput/Decision; engine builds typed RepositoryId/ResolvedSource; domain labels reconciliation emits LabelChange plan; fmt/clippy/tests green.

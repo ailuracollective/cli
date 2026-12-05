@@ -4,7 +4,8 @@ use cli_core::{InquirePrompter, Prompter};
 
 use crate::Error;
 use crate::commands::init::input::owners;
-use crate::standard::adoption::{Adoption, CodeownersMode};
+use crate::standard::adoption::Adoption;
+use crate::standard::domain::adoption::{AdoptionInput, CodeownersDecision, Decision};
 use crate::standard::materialize::Plan;
 
 /// Asks every answer a flag did not already provide.
@@ -23,17 +24,29 @@ pub(crate) fn ask_common(
 
     let p = InquirePrompter;
 
+    let mut input = AdoptionInput {
+        codeowners: Decision::Absent,
+        policy: Decision::Absent,
+        status_comment: Decision::Absent,
+        comment_author: Decision::Absent,
+        comment_token: Decision::Absent,
+        release: Decision::Absent,
+        deploy: Decision::Absent,
+        conventions: Decision::Absent,
+    };
+
     if ask_version {
         adoption.version = p
             .text("Version of the standard to adopt:", Some(&adoption.version))
             .map_err(map_prompt)?;
     }
 
+    let current = adoption.to_domain();
     if !request.no_codeowners && request.codeowners.is_empty() {
-        let (cursor, existing) = match &adoption.codeowners {
-            CodeownersMode::Owners(owners) => (1, owners.join(", ")),
-            CodeownersMode::Skip => (2, String::new()),
-            CodeownersMode::Keep => (0, String::new()),
+        let (cursor, existing) = match &current.codeowners {
+            CodeownersDecision::Owners(owners) => (1, owners.join(", ")),
+            CodeownersDecision::Skip => (2, String::new()),
+            CodeownersDecision::Keep => (0, String::new()),
         };
 
         let choice = p
@@ -48,7 +61,7 @@ pub(crate) fn ask_common(
             )
             .map_err(map_prompt)?;
 
-        adoption.codeowners = match choice {
+        input.codeowners = Decision::Set(match choice {
             1 => {
                 let raw = p
                     .text(
@@ -62,60 +75,62 @@ pub(crate) fn ask_common(
                     .map_err(map_prompt)?;
                 let parsed = owners::split(&raw);
                 owners::validate(&parsed)?;
-                CodeownersMode::Owners(parsed)
+                CodeownersDecision::Owners(parsed)
             }
-            2 => CodeownersMode::Skip,
-            _ => CodeownersMode::Keep,
-        };
+            2 => CodeownersDecision::Skip,
+            _ => CodeownersDecision::Keep,
+        });
     }
 
     if !request.policy && !request.no_policy {
-        adoption.policy = p
-            .confirm(
+        input.policy = Decision::Set(
+            p.confirm(
                 "Install the policy gate (.github/workflows/policy.yml)?",
-                adoption.policy,
+                current.policy,
             )
-            .map_err(map_prompt)?;
+            .map_err(map_prompt)?,
+        );
     }
-
     if !request.status_comment && !request.no_status_comment {
-        adoption.status_comment = p
-            .confirm(
+        input.status_comment = Decision::Set(
+            p.confirm(
                 "Enable the pull-request status comment? It needs a token secret.",
-                adoption.status_comment,
+                current.status_comment,
             )
-            .map_err(map_prompt)?;
+            .map_err(map_prompt)?,
+        );
     }
-
     if !request.release && !request.no_release {
-        adoption.release = if p
-            .confirm(
+        input.release = Decision::Set(
+            if p.confirm(
                 "Use Release Please for versioning and changelogs?",
                 adoption.uses_release_please(),
             )
             .map_err(map_prompt)?
-        {
-            "release-please".to_string()
-        } else {
-            "none".to_string()
-        };
+            {
+                "release-please".to_string()
+            } else {
+                "none".to_string()
+            },
+        );
     }
-
     if !request.deploy && !request.no_deploy {
-        adoption.deploy = p
-            .confirm("Record that this repository deploys?", adoption.deploy)
-            .map_err(map_prompt)?;
+        input.deploy = Decision::Set(
+            p.confirm("Record that this repository deploys?", current.deploy)
+                .map_err(map_prompt)?,
+        );
     }
-
     if !request.conventions && !request.no_conventions {
-        adoption.conventions = p
-            .confirm(
+        input.conventions = Decision::Set(
+            p.confirm(
                 "Copy the organization conventions when missing?",
-                adoption.conventions,
+                current.conventions,
             )
-            .map_err(map_prompt)?;
+            .map_err(map_prompt)?,
+        );
     }
 
+    adoption.apply_input(input);
     Ok(())
 }
 

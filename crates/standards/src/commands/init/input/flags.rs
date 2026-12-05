@@ -27,23 +27,66 @@ pub(crate) fn fold_common(
     }
 
     use cli_core::resolve_bool_precedence;
-    let (v, _) = resolve_bool_precedence(request.policy, request.no_policy, None, Some(adoption.policy))
-        .map_err(|e| Error::Prompt(e.to_string()))?;
-    if let Some(v) = v { input.policy = Decision::Set(v); }
-    let (v, _) = resolve_bool_precedence(request.status_comment, request.no_status_comment, None, Some(adoption.status_comment))
-        .map_err(|e| Error::Prompt(e.to_string()))?;
-    if let Some(v) = v { input.status_comment = Decision::Set(v); }
-    if let Some(author) = &request.comment_author { input.comment_author = Decision::Set(author.clone()); }
-    if let Some(token) = &request.comment_token { input.comment_token = Decision::Set(token.clone()); }
-    let (v, _) = resolve_bool_precedence(request.release, request.no_release, None, Some(adoption.uses_release_please()))
-        .map_err(|e| Error::Prompt(e.to_string()))?;
-    if let Some(v) = v { input.release = Decision::Set(if v { "release-please".into() } else { "none".into() }); }
-    let (v, _) = resolve_bool_precedence(request.deploy, request.no_deploy, None, Some(adoption.deploy))
-        .map_err(|e| Error::Prompt(e.to_string()))?;
-    if let Some(v) = v { input.deploy = Decision::Set(v); }
-    let (v, _) = resolve_bool_precedence(request.conventions, request.no_conventions, None, Some(adoption.conventions))
-        .map_err(|e| Error::Prompt(e.to_string()))?;
-    if let Some(v) = v { input.conventions = Decision::Set(v); }
+    let (v, _) = resolve_bool_precedence(
+        request.policy,
+        request.no_policy,
+        None,
+        Some(adoption.policy),
+    )
+    .map_err(|e| Error::Prompt(e.to_string()))?;
+    if let Some(v) = v {
+        input.policy = Decision::Set(v);
+    }
+    let (v, _) = resolve_bool_precedence(
+        request.status_comment,
+        request.no_status_comment,
+        None,
+        Some(adoption.status_comment),
+    )
+    .map_err(|e| Error::Prompt(e.to_string()))?;
+    if let Some(v) = v {
+        input.status_comment = Decision::Set(v);
+    }
+    if let Some(author) = &request.comment_author {
+        input.comment_author = Decision::Set(author.clone());
+    }
+    if let Some(token) = &request.comment_token {
+        input.comment_token = Decision::Set(token.clone());
+    }
+    let (v, _) = resolve_bool_precedence(
+        request.release,
+        request.no_release,
+        None,
+        Some(adoption.uses_release_please()),
+    )
+    .map_err(|e| Error::Prompt(e.to_string()))?;
+    if let Some(v) = v {
+        input.release = Decision::Set(if v {
+            "release-please".into()
+        } else {
+            "none".into()
+        });
+    }
+    let (v, _) = resolve_bool_precedence(
+        request.deploy,
+        request.no_deploy,
+        None,
+        Some(adoption.deploy),
+    )
+    .map_err(|e| Error::Prompt(e.to_string()))?;
+    if let Some(v) = v {
+        input.deploy = Decision::Set(v);
+    }
+    let (v, _) = resolve_bool_precedence(
+        request.conventions,
+        request.no_conventions,
+        None,
+        Some(adoption.conventions),
+    )
+    .map_err(|e| Error::Prompt(e.to_string()))?;
+    if let Some(v) = v {
+        input.conventions = Decision::Set(v);
+    }
 
     adoption.apply_input(input);
     Ok(())
