@@ -204,6 +204,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "core",
+ "serde",
  "serde_json",
  "standards",
 ]

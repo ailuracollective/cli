@@ -12,6 +12,7 @@ standards = ["dep:standards"]
 [dependencies]
 clap = { workspace = true }
 core = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
 standards = { workspace = true, optional = true }
 
 [dev-dependencies]

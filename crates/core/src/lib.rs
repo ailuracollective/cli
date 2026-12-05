@@ -53,14 +53,13 @@ where
     registry.run(args, stdout, stderr)
 }
 
-/// Builds the minimal built-in registry (greet only).
+/// Builds the minimal built-in registry (no default commands).
 pub fn builtin_registry() -> Result<Registry, RegistrationError> {
-    let mut registry = Registry::new(
+    let registry = Registry::new(
         "ailura",
         env!("CARGO_PKG_VERSION"),
         "Ailura command line interface.",
     );
-    registry.register(commands::greet::Greet)?;
     Ok(registry)
 }
 

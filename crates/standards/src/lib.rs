@@ -204,3 +204,55 @@ pub fn execute(group: &Standards, ctx: &mut RunContext<'_>) -> Result<(), Error>
         Command::Sync(request) => commands::sync::run(group, request, ctx),
     }
 }
+
+/// Registers the Standards command group into the CLI registry.
+///
+/// This is the single exported registration function for the Standards module.
+/// CLI composition calls this; it owns no per-command types.
+/// TEMPORARY (#24, removal owner #11/#12): init/update/lock/sync are still
+/// dispatched through the legacy raw adapter inside this group. list/show/versions
+/// are migrated to typed commands.
+pub fn register(registry: &mut ailura_core::Registry) -> Result<(), ailura_core::RegistrationError> {
+    use ailura_core::{CommandContext, CommandError, CommandMetadata, OutputFormat};
+    use clap::{ArgMatches, Args, FromArgMatches};
+
+    let metadata = CommandMetadata::new(
+        "standards",
+        "Inspect the GitHub standard used across ailuracollective repositories.",
+    )
+    .with_aliases(&["s"]);
+
+    let command = cli::Standards::augment_args(clap::Command::new("standards"))
+        .disable_help_subcommand(true)
+        .subcommand_required(true)
+        .arg_required_else_help(true);
+
+    fn handler(matches: &ArgMatches, ctx: &mut CommandContext<'_>) -> Result<(), CommandError> {
+        let group = cli::Standards::from_arg_matches(matches)
+            .map_err(|err| CommandError::invalid_usage(err.to_string()))?;
+
+        let supported = group.supported_formats();
+        if !supported.contains(&ctx.format) {
+            return Err(CommandError::invalid_usage(format!(
+                "output format '{}' is not supported by this command",
+                ctx.format.as_str()
+            )));
+        }
+
+        let mut run_ctx = RunContext {
+            stdout: ctx.stdout,
+            stderr: ctx.stderr,
+            format: ctx.format,
+            verbose: ctx.verbose,
+        };
+        execute(&group, &mut run_ctx).map_err(|e| e.to_command_error())
+    }
+
+    registry.register_raw_with_formats(
+        metadata,
+        command,
+        &[OutputFormat::Human, OutputFormat::Json, OutputFormat::Raw],
+        handler,
+    )?;
+    Ok(())
+}

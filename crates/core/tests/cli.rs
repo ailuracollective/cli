@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-use ailura_core::run_with;
+use ailura_core::{run_with_registry, Command, Registry};
 
 struct Output {
     code: ExitCode,
@@ -8,10 +8,23 @@ struct Output {
     stderr: String,
 }
 
+fn registry() -> Registry {
+    let mut registry = Registry::new(
+        "ailura",
+        env!("CARGO_PKG_VERSION"),
+        "Ailura command line interface.",
+    );
+    registry
+        .register(ailura_core::commands::greet::Greet)
+        .expect("register greet");
+    registry
+}
+
 fn run(args: &[&str]) -> Output {
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
-    let code = run_with(args.iter().copied(), &mut stdout, &mut stderr);
+    let reg = registry();
+    let code = run_with_registry(&reg, args.iter().copied(), &mut stdout, &mut stderr);
     Output {
         code,
         stdout: String::from_utf8(stdout).expect("stdout is utf-8"),
