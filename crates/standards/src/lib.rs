@@ -9,7 +9,7 @@ pub mod infrastructure;
 mod register;
 pub use ailura_standard as standard;
 pub use ailura_standard::RunContext;
-pub use register::register;
+pub use register::{register, register_with_gateway};
 
 #[cfg(test)]
 mod test_support;

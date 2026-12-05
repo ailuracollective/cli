@@ -1,115 +1,69 @@
+use std::io;
+use std::sync::Arc;
+
 use serde::Serialize;
 
-use crate::Error;
-use crate::application::ports::SourceProvider;
-use crate::application::sources::{CachePolicy, SourceKind};
-use crate::cli::{ScopeArgs, VersionsIntent};
-use crate::infrastructure::cache::{RepositoryStore, Store};
-
-#[derive(Debug, Clone, Serialize)]
-pub struct LocalVersionsOutput {
-    pub repository: String,
-    pub root: String,
-    pub versions: Vec<LocalVersion>,
-}
-
-impl cli_core::output::RenderOutput for LocalVersionsOutput {
-    fn render_human(&self, stdout: &mut dyn std::io::Write) -> std::io::Result<()> {
-        if self.versions.is_empty() {
-            writeln!(
-                stdout,
-                "no versions stored yet; run 'standards versions --remote' to see what is available"
-            )?;
-            return Ok(());
-        }
-        writeln!(stdout, "local versions in {}", self.root)?;
-        for v in &self.versions {
-            if let Some(commit) = &v.commit {
-                writeln!(stdout, "  {} ({commit})", v.version)?;
-            } else {
-                writeln!(stdout, "  {}", v.version)?;
-            }
-        }
-        Ok(())
-    }
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct LocalVersion {
-    pub version: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub commit: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct RemoteVersionsOutput {
-    pub repository: String,
-    pub versions: Vec<RemoteVersion>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct RemoteVersion {
-    pub number: usize,
-    pub version: String,
-    pub downloaded: bool,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct DownloadOutput {
-    pub version: String,
-    pub path: String,
-    pub commit: String,
-    pub downloaded: bool,
-}
-
-impl cli_core::output::RenderOutput for RemoteVersionsOutput {
-    fn render_human(&self, stdout: &mut dyn std::io::Write) -> std::io::Result<()> {
-        if self.versions.is_empty() {
-            writeln!(stdout, "{} publishes no versions", self.repository)?;
-            return Ok(());
-        }
-        writeln!(stdout, "available versions for {}", self.repository)?;
-        for v in &self.versions {
-            let stored = if v.downloaded { " (downloaded)" } else { "" };
-            writeln!(stdout, "  {}. {}{stored}", v.number, v.version)?;
-        }
-        Ok(())
-    }
-}
-
-impl cli_core::output::RenderOutput for DownloadOutput {
-    fn render_human(&self, stdout: &mut dyn std::io::Write) -> std::io::Result<()> {
-        if self.downloaded {
-            writeln!(
-                stdout,
-                "downloaded {} into {} (commit: {})",
-                self.version, self.path, self.commit
-            )?;
-        } else {
-            writeln!(
-                stdout,
-                "{} is already stored in {} (commit: {})",
-                self.version, self.path, self.commit
-            )?;
-        }
-        Ok(())
-    }
-}
+use crate::application::ports::SourcesGateway;
+use crate::application::sources;
+use crate::commands::inputs::scope::ScopeArgs;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(untagged)]
 pub enum VersionsOutput {
-    Local(LocalVersionsOutput),
-    Remote(RemoteVersionsOutput),
-    Download(DownloadOutput),
+    Local(sources::LocalVersions),
+    Remote(sources::RemoteVersions),
+    Download(sources::DownloadedVersion),
 }
 
 impl cli_core::output::RenderOutput for VersionsOutput {
-    fn render_human(&self, stdout: &mut dyn std::io::Write) -> std::io::Result<()> {
+    fn render_human(&self, stdout: &mut dyn io::Write) -> io::Result<()> {
         match self {
-            Self::Local(v) => v.render_human(stdout),
-            Self::Remote(v) => v.render_human(stdout),
-            Self::Download(v) => v.render_human(stdout),
+            Self::Local(v) => {
+                if v.versions.is_empty() {
+                    writeln!(
+                        stdout,
+                        "no versions stored yet; run 'standards versions --remote' to see what is available"
+                    )?;
+                    return Ok(());
+                }
+                writeln!(stdout, "local versions in {}", v.root)?;
+                for item in &v.versions {
+                    if let Some(commit) = &item.commit {
+                        writeln!(stdout, "  {} ({commit})", item.version)?;
+                    } else {
+                        writeln!(stdout, "  {}", item.version)?;
+                    }
+                }
+                Ok(())
+            }
+            Self::Remote(v) => {
+                if v.versions.is_empty() {
+                    writeln!(stdout, "{} publishes no versions", v.repository)?;
+                    return Ok(());
+                }
+                writeln!(stdout, "available versions for {}", v.repository)?;
+                for item in &v.versions {
+                    let stored = if item.downloaded { " (downloaded)" } else { "" };
+                    writeln!(stdout, "  {}. {}{stored}", item.number, item.version)?;
+                }
+                Ok(())
+            }
+            Self::Download(v) => {
+                if v.downloaded {
+                    writeln!(
+                        stdout,
+                        "downloaded {} into {} (commit: {})",
+                        v.version, v.path, v.commit
+                    )?;
+                } else {
+                    writeln!(
+                        stdout,
+                        "{} is already stored in {} (commit: {})",
+                        v.version, v.path, v.commit
+                    )?;
+                }
+                Ok(())
+            }
         }
     }
 }
@@ -133,17 +87,9 @@ pub struct VersionsInput {
     pub refresh: bool,
 }
 
-impl VersionsInput {
-    fn intent(&self) -> VersionsIntent {
-        match (&self.download, self.remote) {
-            (Some(version), _) => VersionsIntent::Download(version.clone()),
-            (None, true) => VersionsIntent::Remote,
-            (None, false) => VersionsIntent::Local,
-        }
-    }
+pub struct Versions {
+    pub gateway: Arc<dyn SourcesGateway>,
 }
-
-pub struct Versions;
 
 impl cli_core::Command for Versions {
     type Input = VersionsInput;
@@ -162,157 +108,31 @@ impl cli_core::Command for Versions {
         input: Self::Input,
         _ctx: &mut cli_core::CommandContext<'_>,
     ) -> cli_core::CommandResult<Self::Output> {
-        run_scoped(&input.scope, input.intent(), input.refresh).map_err(|e| e.to_command_error())
-    }
-}
-
-fn run_scoped(
-    scope: &ScopeArgs,
-    intent: VersionsIntent,
-    refresh: bool,
-) -> Result<VersionsOutput, Error> {
-    match intent {
-        VersionsIntent::Local => local_output(&Store::open()?, scope.repo()),
-        VersionsIntent::Remote => {
-            let (transport, store) = crate::commands::shared::runtime::compose(scope.repo())?;
-            remote_output(&transport, scope.repo(), &store)
-        }
-        VersionsIntent::Download(selector) => {
-            let (transport, store) = crate::commands::shared::runtime::compose(scope.repo())?;
-            download_output(
-                &transport,
-                &store.for_repository(scope.repo())?,
+        let repo = input.scope.repo();
+        let store = self.gateway.cache_store().map_err(map_err)?;
+        if let Some(selector) = input.download {
+            let provider = self.gateway.source_provider(repo).map_err(map_err)?;
+            let out = sources::download_version(
+                provider.as_ref(),
+                store.as_ref(),
+                repo,
                 &selector,
-                refresh,
+                input.refresh,
             )
+            .map_err(map_err)?;
+            return Ok(VersionsOutput::Download(out));
         }
+        if input.remote {
+            let provider = self.gateway.source_provider(repo).map_err(map_err)?;
+            let out = sources::list_remote_versions(provider.as_ref(), store.as_ref(), repo)
+                .map_err(map_err)?;
+            return Ok(VersionsOutput::Remote(out));
+        }
+        let out = sources::list_local_versions(store.as_ref(), repo).map_err(map_err)?;
+        Ok(VersionsOutput::Local(out))
     }
 }
 
-fn local_output(store: &Store, repo: &str) -> Result<VersionsOutput, Error> {
-    let repo_store = store
-        .for_repository(repo)
-        .map_err(crate::commands::shared::runtime::map_cache_error)?;
-    let versions = repo_store
-        .installed()
-        .map_err(crate::commands::shared::runtime::map_cache_error)?;
-    let mut items = Vec::new();
-    for version in &versions {
-        let commit = repo_store
-            .cached_with_commit(version)
-            .map_err(crate::commands::shared::runtime::map_cache_error)?
-            .map(|(_, c)| c)
-            .filter(|c| !c.is_empty());
-        items.push(LocalVersion {
-            version: version.clone(),
-            commit,
-        });
-    }
-    Ok(VersionsOutput::Local(LocalVersionsOutput {
-        repository: repo.to_string(),
-        root: store.root().display().to_string(),
-        versions: items,
-    }))
-}
-
-fn remote_output(
-    transport: &dyn SourceProvider,
-    repo: &str,
-    store: &Store,
-) -> Result<VersionsOutput, Error> {
-    let repo_store = store
-        .for_repository(repo)
-        .map_err(crate::commands::shared::runtime::map_cache_error)?;
-    let versions = transport
-        .versions()
-        .map_err(crate::commands::shared::runtime::map_source_error)?;
-    let mut items = Vec::new();
-    for (index, version) in versions.iter().enumerate() {
-        let downloaded = repo_store
-            .cached(version)
-            .map_err(crate::commands::shared::runtime::map_cache_error)?
-            .is_some();
-        items.push(RemoteVersion {
-            number: index + 1,
-            version: version.clone(),
-            downloaded,
-        });
-    }
-    Ok(VersionsOutput::Remote(RemoteVersionsOutput {
-        repository: repo.to_string(),
-        versions: items,
-    }))
-}
-
-fn download_output(
-    transport: &dyn SourceProvider,
-    store: &RepositoryStore,
-    requested: &str,
-    refresh: bool,
-) -> Result<VersionsOutput, Error> {
-    let reference = match requested.parse::<usize>() {
-        Ok(number) => {
-            let versions = transport
-                .versions()
-                .map_err(crate::commands::shared::runtime::map_source_error)?;
-            if number == 0 || number > versions.len() {
-                return Err(Error::NoVersionNumber {
-                    requested: number,
-                    available: versions.len(),
-                });
-            }
-            versions[number - 1].clone()
-        }
-        Err(_) => requested.to_string(),
-    };
-    // use read-only or read-write depending on dry-run? versions download is not dry-run command; use ReadWrite.
-    // honor refresh by resolving through mutable source when refresh requested.
-    let source = SourceKind::Rev(reference.clone());
-    let cache = CachePolicy::ReadWrite;
-    // If not refresh and cached, reuse.
-    if !refresh {
-        if let Some((path, commit)) = store
-            .cached_with_commit(&reference)
-            .map_err(crate::commands::shared::runtime::map_cache_error)?
-        {
-            return Ok(VersionsOutput::Download(DownloadOutput {
-                version: reference,
-                path: path.display().to_string(),
-                commit,
-                downloaded: false,
-            }));
-        }
-    }
-    // resolve commit and fetch
-    let commit = transport
-        .resolve_commit(&reference)
-        .map_err(crate::commands::shared::runtime::map_source_error)?
-        .to_ascii_lowercase();
-    let downloaded;
-    let path = if let Some(path) = store
-        .object(&commit)
-        .map_err(crate::commands::shared::runtime::map_cache_error)?
-    {
-        downloaded = false;
-        path
-    } else {
-        let tarball = transport
-            .fetch(&commit)
-            .map_err(crate::commands::shared::runtime::map_source_error)?;
-        let path = store
-            .publish(&commit, &tarball)
-            .map_err(crate::commands::shared::runtime::map_cache_error)?;
-        downloaded = true;
-        path
-    };
-    store
-        .remember(&reference, &commit)
-        .map_err(crate::commands::shared::runtime::map_cache_error)?;
-    let _ = (source, cache);
-    Ok(VersionsOutput::Download(DownloadOutput {
-        version: reference,
-        path: path.display().to_string(),
-        commit,
-        downloaded,
-    }))
+fn map_err(err: crate::application::ports::SourceError) -> cli_core::CommandError {
+    crate::Error::from(err).to_command_error()
 }

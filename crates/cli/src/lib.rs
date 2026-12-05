@@ -1,10 +1,11 @@
-mod version;
+mod bootstrap;
+pub mod commands;
 
 use std::ffi::OsString;
 use std::io::Write;
 use std::process::ExitCode;
 
-use cli_core::{RegistrationError, Registry};
+pub use bootstrap::registry;
 
 /// Entry point shared by every binary.
 pub fn run() -> ExitCode {
@@ -26,22 +27,4 @@ where
             ExitCode::FAILURE
         }
     }
-}
-
-/// Builds the CLI registry. This is the composition root.
-pub fn registry() -> Result<Registry, RegistrationError> {
-    let mut registry = Registry::new(
-        "ailura",
-        env!("CARGO_PKG_VERSION"),
-        "Ailura command line interface.",
-    );
-    registry.register(version::Version {
-        name: "ailura",
-        version: env!("CARGO_PKG_VERSION"),
-    })?;
-
-    #[cfg(feature = "standards")]
-    standards::register(&mut registry)?;
-
-    Ok(registry)
 }
