@@ -20,8 +20,11 @@ cargo fmt --check
 ## Git Hooks
 
 Git hooks are managed by `husky-rs` through the dedicated `tools` crate. The
-`pre-commit` hook checks formatting and runs the workspace test suite. Hooks
-are installed automatically when `cargo test` builds the tools crate's
+`pre-commit` hook uses `rustfmt` to check only added or modified Rust files
+as staged in Git. It does not format files, stage changes, or run the workspace
+tests. CI still runs workspace formatting, Clippy, and tests. Install the
+formatter with `rustup component add rustfmt` if it is not already available.
+Hooks are installed automatically when `cargo test` builds the tools crate's
 development dependencies.
 
 The `commit-msg` hook runs the `commitlint-hook` binary in the `tools` crate,
