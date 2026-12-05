@@ -204,6 +204,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "cli-core",
+ "husky-rs",
  "serde",
  "serde_json",
  "standards",
@@ -593,6 +594,12 @@ name = "httparse"
 version = "1.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
+
+[[package]]
+name = "husky-rs"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "090571b154cbd5481c7dc51a4528fe94c75a292e0fd7719fe677526143d723ed"
 
 [[package]]
 name = "hyper"

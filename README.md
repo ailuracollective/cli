@@ -17,6 +17,12 @@ cargo clippy
 cargo fmt --check
 ```
 
+## Git Hooks
+
+Git hooks are managed by `husky-rs`. The `pre-commit` hook checks formatting
+and runs the workspace test suite. Hooks are installed automatically when
+`cargo test` builds the CLI's development dependencies.
+
 ## Standards CLI
 
 `ailura standards` manages adoption of Ailura standards in a repository.
