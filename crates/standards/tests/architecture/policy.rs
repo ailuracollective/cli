@@ -32,10 +32,14 @@ enum Layer {
     StandardsRoot,
 }
 
+fn is_domain_crate(name: &str) -> bool {
+    matches!(name, "standards" | "factory_daemon")
+}
+
 fn layer(name: &[String]) -> Layer {
     match name[0].as_str() {
         "cli_core" => Layer::Core,
-        "standards" => match name.get(1).map(String::as_str) {
+        krate if is_domain_crate(krate) => match name.get(1).map(String::as_str) {
             Some("domain") => Layer::Domain,
             Some("application") => Layer::Application,
             Some("commands") => Layer::Commands,
@@ -69,8 +73,9 @@ pub(super) fn validate(modules: &[Module]) -> Vec<String> {
         }
     }
     for missing in declarations.difference(&implementations) {
+        let owner = missing.first().map(String::as_str).unwrap_or("unknown");
         violations.insert(format!(
-            "standards::infrastructure: no adapter implements {}",
+            "{owner}::infrastructure: no adapter implements {}",
             missing.join("::")
         ));
     }
@@ -235,12 +240,16 @@ impl Checks<'_> {
         ) {
             self.violation("obsolete or foreign crate", &resolved);
         }
-        if from == Layer::Core && matches!(root, "standards" | "cli") {
+        if from == Layer::Core && (is_domain_crate(root) || root == "cli") {
             self.violation("Core cannot depend on the application workspace", &resolved);
         }
 
         let module_krate = self.module.name[0].as_str();
-        let internal = root == "standards";
+        let internal = is_domain_crate(root);
+        let same_domain_crate = internal && root == module_krate;
+        if is_domain_crate(module_krate) && internal && !same_domain_crate {
+            self.violation("forbidden cross-module crate dependency", &resolved);
+        }
         let external_boundary = matches!(
             root,
             "reqwest"
@@ -263,11 +272,14 @@ impl Checks<'_> {
                 | "windows_sys"
         );
         let forbidden_edge = match from {
-            Layer::Cli | Layer::Composition if module_krate != "standards" => {
+            Layer::Cli | Layer::Composition if !is_domain_crate(module_krate) => {
                 internal
                     && !matches!(
                         segments.as_slice(),
-                        ["standards"] | ["standards", "register"]
+                        ["standards"]
+                            | ["standards", "register"]
+                            | ["factory_daemon"]
+                            | ["factory_daemon", "register"]
                     )
             }
             Layer::Domain => {
@@ -542,7 +554,8 @@ impl<'ast> Visit<'ast> for Checks<'_> {
     }
 
     fn visit_item_trait(&mut self, item: &'ast syn::ItemTrait) {
-        if self.module.name[0] == "standards" && port_trait(&item.ident.to_string()) {
+        let module_krate = self.module.name[0].as_str();
+        if is_domain_crate(module_krate) && port_trait(&item.ident.to_string()) {
             let mut name = self.module.name.clone();
             name.push(item.ident.to_string());
             if layer(&self.module.name) == Layer::Application {
@@ -557,8 +570,11 @@ impl<'ast> Visit<'ast> for Checks<'_> {
     fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
         if let Some((_, path, _)) = &item.trait_ {
             let name = self.canonical(&strings(path));
-            if self.module.name[0] == "standards"
-                && name.first().is_some_and(|part| part == "standards")
+            let module_krate = self.module.name[0].as_str();
+            if is_domain_crate(module_krate)
+                && name
+                    .first()
+                    .is_some_and(|part| is_domain_crate(part) && part == module_krate)
                 && name.last().is_some_and(|part| port_trait(part))
             {
                 if layer(&self.module.name) == Layer::Infrastructure

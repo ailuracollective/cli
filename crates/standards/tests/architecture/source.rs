@@ -20,7 +20,7 @@ struct Module {
 pub(super) fn validate(root: &Path) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let mut failures = Vec::new();
     let mut modules = Vec::new();
-    for krate in ["cli", "cli-core", "standards"] {
+    for krate in ["cli", "cli-core", "standards", "factory-daemon"] {
         let src = root.join("crates").join(krate).join("src");
         let mut scanner = ModuleGraph {
             root,
@@ -272,6 +272,29 @@ mod tests {
             ("cli/src/bin/ailura.rs", "fn main() {}"),
             ("cli/src/bin/alu.rs", "fn main() {}"),
             ("cli-core/src/lib.rs", "pub struct Registry;"),
+            (
+                "factory-daemon/src/lib.rs",
+                "mod bootstrap; pub mod commands; pub mod domain; pub mod application; pub mod infrastructure; pub use bootstrap::register;",
+            ),
+            ("factory-daemon/src/bootstrap.rs", "pub fn register() {}"),
+            ("factory-daemon/src/commands.rs", "pub fn placeholder() {}"),
+            ("factory-daemon/src/domain.rs", "pub fn placeholder() {}"),
+            (
+                "factory-daemon/src/application.rs",
+                "pub fn placeholder() {}",
+            ),
+            (
+                "factory-daemon/src/infrastructure/mod.rs",
+                "pub mod github_events; pub mod linux_service;",
+            ),
+            (
+                "factory-daemon/src/infrastructure/github_events.rs",
+                "pub fn placeholder() {}",
+            ),
+            (
+                "factory-daemon/src/infrastructure/linux_service.rs",
+                "pub fn placeholder() {}",
+            ),
             (
                 "standards/src/lib.rs",
                 "mod cli; mod domain; #[cfg_attr(feature = \"alternate\", path = \"elsewhere.rs\")] mod bypass;",
