@@ -169,6 +169,22 @@ pub fn delete_unmanaged_with(
     if dry_run {
         return report;
     }
+    delete_planned_with(runner, repo, &mut report)
+}
+
+pub fn delete_planned(repo: &str, planned: &[String]) -> DeleteReport {
+    let mut report = DeleteReport {
+        planned: planned.to_vec(),
+        ..DeleteReport::default()
+    };
+    delete_planned_with(&ProcessGh, repo, &mut report)
+}
+
+pub fn delete_planned_with(
+    runner: &impl GhRunner,
+    repo: &str,
+    report: &mut DeleteReport,
+) -> DeleteReport {
     for name in report.planned.clone() {
         let result = runner.run(&["label", "delete", &name, "--repo", repo, "--yes"]);
         if result.code == 0 {
@@ -185,7 +201,7 @@ pub fn delete_unmanaged_with(
             break;
         }
     }
-    report
+    report.clone()
 }
 
 fn is_systemic(code: i32, output: &str) -> bool {

@@ -3,14 +3,6 @@ use std::io::Write;
 use crate::Error;
 use crate::standard::labels::{DeleteReport, SyncAction, SyncReport};
 
-pub(in crate::commands::sync) fn count_actions(report: &SyncReport, action: SyncAction) -> usize {
-    report
-        .synced
-        .iter()
-        .filter(|label| label.action == action)
-        .count()
-}
-
 pub(in crate::commands::sync) fn print_sync_details(
     stdout: &mut (impl Write + ?Sized),
     report: &SyncReport,
