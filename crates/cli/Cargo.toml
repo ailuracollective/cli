@@ -16,4 +16,5 @@ serde = { workspace = true }
 standards = { workspace = true, optional = true }
 
 [dev-dependencies]
+husky-rs = "0.4.1"
 serde_json = { workspace = true }
