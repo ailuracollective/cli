@@ -4,7 +4,6 @@ use ailura_standard::adoption::Adoption;
 use ailura_standard::config::Config;
 use ailura_standard::domain::adoption::{AdoptionInput, AdoptionManifest};
 use ailura_standard::domain::source::SourceSelector;
-use ailura_standard::labels;
 use ailura_standard::manifest::{self, Channel, Manifest};
 use ailura_standard::overrides;
 use ailura_standard::scope::ScopeArgs;
@@ -382,34 +381,12 @@ fn compose_labels(
     existing: &ExistingState,
     snapshot_content: &SnapshotContent,
 ) -> Result<(String, Vec<String>), Error> {
-    let core = snapshot_content.labels_yaml_core.clone();
-    let mut local = existing.loaded_overrides.config.clone();
-
-    if let Some(text) = &existing.existing_labels {
-        if let Ok(existing_labels) = labels::parse_manifest(text) {
-            for label in existing_labels {
-                let in_core = core
-                    .iter()
-                    .any(|c| c.name.eq_ignore_ascii_case(&label.name));
-                let in_extensions = local
-                    .extensions
-                    .iter()
-                    .any(|e| e.name.eq_ignore_ascii_case(&label.name));
-                let dropped = local
-                    .drops
-                    .iter()
-                    .any(|d| d.eq_ignore_ascii_case(&label.name));
-                if !in_core && !in_extensions && !dropped {
-                    local.extensions.push(label);
-                }
-            }
-        }
-    }
-
-    let collisions = labels::detect_collisions(&core, &local);
-    let managed = labels::effective_labels(&core, &local)?;
-    let yaml = labels::render_yaml(&managed);
-    Ok((yaml, collisions))
+    let composed = crate::application::label_composition::compose(
+        &snapshot_content.labels_yaml_core,
+        existing.loaded_overrides.config.clone(),
+        existing.existing_labels.as_deref(),
+    )?;
+    Ok((composed.yaml, composed.collisions))
 }
 
 fn inject_generated_file(plan: &mut materialize::Plan, path: &str, bytes: &[u8]) {

@@ -9,7 +9,7 @@ pub mod infrastructure;
 mod register;
 pub use ailura_standard as standard;
 pub use ailura_standard::RunContext;
-pub use register::{register, register_with_gateway};
+pub use register::{register, register_with_deps, register_with_gateway};
 
 #[cfg(test)]
 mod test_support;
@@ -260,10 +260,10 @@ pub fn execute(group: &Standards, ctx: &mut RunContext<'_>) -> Result<(), Error>
         | Command::Show { .. }
         | Command::Versions(_)
         | Command::Init(_)
-        | Command::Update(_) => Err(Error::Remote(
+        | Command::Update(_)
+        | Command::Lock(_)
+        | Command::Sync(_) => Err(Error::Remote(
             "migrated command must be executed through the runtime".to_string(),
         )),
-        Command::Lock(request) => commands::lock::run(group, request, ctx),
-        Command::Sync(request) => commands::sync::run(group, request, ctx),
     }
 }

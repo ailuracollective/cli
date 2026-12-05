@@ -148,3 +148,65 @@ impl SourcePort for GitHubSourcePort {
         Ok((resolved.snapshot, resolved.reference, resolved.commit))
     }
 }
+
+pub struct FsLockWorkspace;
+
+impl crate::application::locking::LockWorkspacePort for FsLockWorkspace {
+    fn load_manifest(
+        &self,
+        root: &Path,
+    ) -> Result<Option<ailura_standard::manifest::LoadedManifest>, Error> {
+        Ok(Manifest::load(root)?)
+    }
+
+    fn load_overrides(
+        &self,
+        root: &Path,
+    ) -> Result<ailura_standard::overrides::LoadedOverrides, Error> {
+        Ok(overrides::load(root)?)
+    }
+
+    fn read_optional_text(&self, path: &Path) -> Result<Option<String>, Error> {
+        if path.is_file() {
+            Ok(Some(fs::read_to_string(path)?))
+        } else {
+            Ok(None)
+        }
+    }
+
+    fn load_legacy_config(&self, root: &Path) -> Result<Config, Error> {
+        Ok(Config::load(root)?)
+    }
+
+    fn save_lockfile(
+        &self,
+        root: &Path,
+        lock: &ailura_standard::lockfile::Lockfile,
+    ) -> Result<(), Error> {
+        lock.save(root)?;
+        Ok(())
+    }
+}
+
+pub struct GitHubLockSource;
+
+impl crate::application::locking::LockSourcePort for GitHubLockSource {
+    fn resolve(
+        &self,
+        repo: &str,
+        source: &SourceKind,
+        dry_run: bool,
+    ) -> Result<(Snapshot, String, String), Error> {
+        let transport =
+            GitHubSource::new(repo).map_err(crate::commands::shared::runtime::map_source_error)?;
+        let store = Store::open().map_err(crate::commands::shared::runtime::map_cache_error)?;
+        let cache = if dry_run {
+            CachePolicy::ReadOnly
+        } else {
+            CachePolicy::ReadWrite
+        };
+        let resolved = sources::resolve(repo, source, &transport, &store, cache)
+            .map_err(crate::commands::shared::runtime::map_source_error)?;
+        Ok((resolved.snapshot, resolved.reference, resolved.commit))
+    }
+}
