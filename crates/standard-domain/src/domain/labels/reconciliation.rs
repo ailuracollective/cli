@@ -33,6 +33,32 @@ pub fn case_mismatches(remote: &[String], managed: &[Label]) -> Vec<CaseMismatch
 
 use super::protection::LabelChange;
 
+pub const MAX_REMOTE_LABELS: usize = 100_000;
+
+pub fn parse_remote_label_names(output: &str) -> Result<Vec<String>, String> {
+    #[derive(serde::Deserialize)]
+    struct RemoteLabel {
+        name: String,
+    }
+
+    let pages: Vec<Vec<RemoteLabel>> = serde_json::from_str(output)
+        .map_err(|err| format!("invalid paginated `gh api` label response: {err}"))?;
+    let count = pages.iter().map(Vec::len).sum();
+    if count > MAX_REMOTE_LABELS {
+        return Err(format!(
+            "remote returned {count} labels, exceeding the defensive limit of {MAX_REMOTE_LABELS}"
+        ));
+    }
+    let mut names = Vec::with_capacity(count);
+    for label in pages.into_iter().flatten() {
+        if label.name.trim().is_empty() {
+            return Err("invalid paginated `gh api` label response: empty label name".to_string());
+        }
+        names.push(label.name);
+    }
+    Ok(names)
+}
+
 pub fn plan_changes(desired: &[Label], existing: &[Label]) -> Vec<LabelChange> {
     let mut changes = Vec::new();
     for label in desired {

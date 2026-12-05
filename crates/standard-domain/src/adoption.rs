@@ -165,3 +165,58 @@ impl Adoption {
 pub fn resolve_repo(flag: Option<&str>, config: &Config) -> String {
     crate::domain::adoption::resolve_repo(flag, config.text(None, "repo"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+    use std::fs;
+
+    fn temp(name: &str) -> std::path::PathBuf {
+        let p = std::env::temp_dir().join(format!("ailura-test-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&p);
+        fs::create_dir_all(&p).expect("mkdir");
+        p
+    }
+
+    #[test]
+    fn full_adoption_mapping_preserves_every_option() {
+        let dir = temp("adoption-map");
+        let mut config = Config::load(&dir).expect("load");
+        let mut adoption = Adoption::from_config(&config, "acme/standards");
+        adoption.version = "v2.0.0".to_string();
+        adoption.codeowners = CodeownersMode::Owners(vec!["@acme/core".into(), "@acme/ops".into()]);
+        adoption.policy = false;
+        adoption.status_comment = true;
+        adoption.comment_author = "AcmeBot".to_string();
+        adoption.comment_token = "ACME_TOKEN".to_string();
+        adoption.release = "release-please".to_string();
+        adoption.deploy = true;
+        adoption.conventions = false;
+        adoption.store(&mut config).expect("store");
+
+        let reloaded = Config::load(&dir).expect("reload");
+        let got = Adoption::from_config(&reloaded, "acme/standards");
+        assert_eq!(got, adoption);
+        let domain = got.to_domain();
+        assert_eq!(domain.version, "v2.0.0");
+        assert_eq!(domain.repo, "acme/standards");
+        assert_eq!(
+            domain.codeowners,
+            crate::domain::adoption::CodeownersDecision::Owners(vec![
+                "@acme/core".into(),
+                "@acme/ops".into()
+            ])
+        );
+        assert!(!domain.policy);
+        assert!(domain.status_comment);
+        assert_eq!(domain.comment_author, "AcmeBot");
+        assert_eq!(domain.comment_token, "ACME_TOKEN");
+        assert_eq!(domain.release, "release-please");
+        assert!(domain.deploy);
+        assert!(!domain.conventions);
+        let back = Adoption::from_domain(domain);
+        assert_eq!(back, adoption);
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

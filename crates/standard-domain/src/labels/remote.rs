@@ -1,15 +1,11 @@
 use std::process::Command;
 
-use serde::Deserialize;
-
 use super::Error;
 
 use super::{
     DeleteReport, Label, LabelFailure, SyncAction, SyncReport, SyncedLabel, deletion_plan,
     same_name,
 };
-
-const MAX_REMOTE_LABELS: usize = 100_000;
 
 /// Lists every remote label through GitHub's paginated REST API.
 ///
@@ -28,35 +24,12 @@ fn list_remote_labels_with(runner: &impl GhRunner, repo: &str) -> Result<Vec<Str
             reason: result.output,
         });
     }
-    parse_remote_labels(&result.output).map_err(|reason| Error::LabelList {
-        repo: repo.to_string(),
-        reason,
-    })
-}
-
-fn parse_remote_labels(output: &str) -> Result<Vec<String>, String> {
-    #[derive(Deserialize)]
-    struct RemoteLabel {
-        name: String,
-    }
-
-    let pages: Vec<Vec<RemoteLabel>> = serde_json::from_str(output)
-        .map_err(|err| format!("invalid paginated `gh api` label response: {err}"))?;
-    let count = pages.iter().map(Vec::len).sum();
-    if count > MAX_REMOTE_LABELS {
-        return Err(format!(
-            "remote returned {count} labels, exceeding the defensive limit of {MAX_REMOTE_LABELS}"
-        ));
-    }
-
-    let mut names = Vec::with_capacity(count);
-    for label in pages.into_iter().flatten() {
-        if label.name.trim().is_empty() {
-            return Err("invalid paginated `gh api` label response: empty label name".to_string());
-        }
-        names.push(label.name);
-    }
-    Ok(names)
+    crate::domain::labels::reconciliation::parse_remote_label_names(&result.output).map_err(
+        |reason| Error::LabelList {
+            repo: repo.to_string(),
+            reason,
+        },
+    )
 }
 
 /// Syncs labels to GitHub, continuing after per-label failures.
