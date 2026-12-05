@@ -3,7 +3,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-const PACKAGES: [&str; 3] = ["cli", "cli-core", "standards"];
+const PACKAGES: [&str; 4] = ["cli", "cli-core", "factory-daemon", "standards"];
 
 pub(super) fn validate(metadata: &Value) -> Vec<String> {
     let mut failures = Vec::new();
@@ -35,7 +35,12 @@ pub(super) fn validate(metadata: &Value) -> Vec<String> {
             failures.push(format!("{name}: expected manifest at {manifest}"));
         }
         let expected: &[(&str, bool)] = match name {
-            "cli" => &[("cli-core", false), ("standards", true)],
+            "cli" => &[
+                ("cli-core", false),
+                ("factory-daemon", true),
+                ("standards", true),
+            ],
+            "factory-daemon" => &[("cli-core", false)],
             "standards" => &[("cli-core", false)],
             _ => &[],
         };
@@ -85,23 +90,34 @@ pub(super) fn validate(metadata: &Value) -> Vec<String> {
     if let Some(cli) = members.get("cli") {
         let features = &cli["features"];
         if features["standards"] != serde_json::json!(["dep:standards"])
+            || features["factory"] != serde_json::json!(["dep:factory-daemon"])
             || !features["default"]
                 .as_array()
                 .is_some_and(|default| default.contains(&Value::from("standards")))
+            || features["default"]
+                .as_array()
+                .is_some_and(|default| default.contains(&Value::from("factory")))
         {
-            failures.push("cli: the optional standards dependency must be enabled only through the default standards feature".into());
+            failures.push(
+                "cli: standards is the only default feature; factory is opt-in behind dep:factory-daemon"
+                    .into(),
+            );
         }
         if features.as_object().is_some_and(|features| {
             features.iter().any(|(name, values)| {
                 name != "standards"
+                    && name != "factory"
                     && values.as_array().is_some_and(|values| {
                         values.iter().filter_map(Value::as_str).any(|value| {
-                            value == "dep:standards" || value.starts_with("standards/")
+                            value == "dep:standards"
+                                || value.starts_with("standards/")
+                                || value == "dep:factory-daemon"
+                                || value.starts_with("factory-daemon/")
                         })
                     })
             })
         }) {
-            failures.push("cli: a feature bypasses the standards feature".into());
+            failures.push("cli: a feature bypasses the standards or factory feature".into());
         }
     }
     failures
@@ -123,11 +139,26 @@ mod tests {
         };
         let mut cli = package(
             "cli",
-            vec![dependency("cli-core", false), dependency("standards", true)],
+            vec![
+                dependency("cli-core", false),
+                dependency("factory-daemon", true),
+                dependency("standards", true),
+            ],
         );
-        cli["features"] = json!({"default": ["standards"], "standards": ["dep:standards"]});
-        json!({"workspace_members": ["cli", "cli-core", "standards"], "packages": [
-            cli, package("cli-core", vec![]), package("standards", vec![dependency("cli-core", false)])]})
+        cli["features"] = json!({
+            "default": ["standards"],
+            "standards": ["dep:standards"],
+            "factory": ["dep:factory-daemon"]
+        });
+        json!({
+            "workspace_members": ["cli", "cli-core", "factory-daemon", "standards"],
+            "packages": [
+                cli,
+                package("cli-core", vec![]),
+                package("factory-daemon", vec![dependency("cli-core", false)]),
+                package("standards", vec![dependency("cli-core", false)])
+            ]
+        })
     }
 
     #[test]
@@ -151,7 +182,8 @@ mod tests {
 
         for (index, pkg, target) in [
             (1, "cli-core", "standards"),
-            (2, "standards", "cli"),
+            (2, "factory-daemon", "standards"),
+            (3, "standards", "factory-daemon"),
             (0, "cli", "tools"),
         ] {
             let mut illegal = baseline();
@@ -162,12 +194,13 @@ mod tests {
             assert!(
                 super::validate(&illegal)
                     .iter()
-                    .any(|error| error.contains(&format!("{pkg} -> {target}")))
+                    .any(|error| error.contains(&format!("{pkg} -> {target}"))),
+                "expected edge violation for {pkg} -> {target}"
             );
         }
 
         let mut required = baseline();
-        required["packages"][0]["dependencies"][1]["optional"] = json!(false);
+        required["packages"][0]["dependencies"][2]["optional"] = json!(false);
         assert!(
             super::validate(&required)
                 .iter()
@@ -180,6 +213,17 @@ mod tests {
             super::validate(&bypass)
                 .iter()
                 .any(|error| error.contains("bypasses"))
+        );
+
+        let mut factory_default = baseline();
+        factory_default["packages"][0]["features"]["default"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("factory"));
+        assert!(
+            super::validate(&factory_default)
+                .iter()
+                .any(|error| error.contains("opt-in"))
         );
     }
 }

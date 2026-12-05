@@ -12,6 +12,9 @@ pub fn registry() -> Result<Registry, RegistrationError> {
         version: env!("CARGO_PKG_VERSION"),
     })?;
 
+    #[cfg(feature = "factory")]
+    factory_daemon::register(&mut registry)?;
+
     #[cfg(feature = "standards")]
     standards::register(&mut registry)?;
 

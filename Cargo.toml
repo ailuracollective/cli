@@ -1,6 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["crates/cli", "crates/cli-core", "crates/standards"]
+members = [
+    "crates/cli",
+    "crates/cli-core",
+    "crates/factory-daemon",
+    "crates/standards",
+]
 exclude = ["crates/tools"]
 
 [workspace.package]
@@ -12,6 +17,7 @@ rust-version = "1.85"
 # Package `cli-core` is the generic command framework. The lib name avoids
 # shadowing Rust's built-in `core` crate.
 cli-core = { path = "crates/cli-core" }
+factory-daemon = { path = "crates/factory-daemon" }
 standards = { path = "crates/standards" }
 
 # Command line parsing.

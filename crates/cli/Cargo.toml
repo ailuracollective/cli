@@ -6,12 +6,15 @@ rust-version.workspace = true
 
 [features]
 default = ["standards"]
+# Ships the `factory` command group in the `ailura`/`ail` binaries.
+factory = ["dep:factory-daemon"]
 # Ships the `standards` command group in the `ailura`/`ail` binaries.
 standards = ["dep:standards"]
 
 [dependencies]
 clap = { workspace = true }
 cli-core = { workspace = true }
+factory-daemon = { workspace = true, optional = true }
 serde = { workspace = true }
 standards = { workspace = true, optional = true }
 

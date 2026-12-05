@@ -1,8 +1,10 @@
 # CLI conformance
 
 The same registry dispatches both binaries. The root workspace contains
-`cli`, `cli-core`, and `standards`. Standard-dependent commands are compiled out
-with `--no-default-features`; both binaries still provide `version`.
+`cli`, `cli-core`, `factory-daemon`, and `standards`. Standard-dependent
+commands are compiled out with `--no-default-features`; both binaries still
+provide `version`. The `factory` feature is opt-in and not part of the default
+feature set; no factory command or listener is exposed yet.
 
 ## Architecture and checks
 

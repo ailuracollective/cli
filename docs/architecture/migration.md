@@ -41,3 +41,20 @@ data migrations. It does not add conformance gates from #13.
 
 Run `cargo metadata --no-deps --format-version=1` for the workspace graph,
 then the workspace and hook verification commands in the README.
+
+## D1 follow-up: Factory daemon boundary (#41)
+
+The root workspace now contains four packages:
+
+```text
+cli ───────────────────────────────► cli-core
+ ├── standards (optional) ─────────► cli-core
+ └── factory-daemon (optional) ────► cli-core
+```
+
+`factory-daemon` is an opt-in domain module behind the CLI `factory` feature.
+The default feature set remains unchanged and no factory command or listener is
+exposed yet. The crate keeps GitHub delivery intake under
+`infrastructure::github_events` and Linux service management under separate
+`infrastructure::linux_service` infrastructure. The CLI composition root
+registers the module only; it does not handle requests.

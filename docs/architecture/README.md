@@ -7,12 +7,13 @@ boundaries does not complete the architecture.
 ## Status and scope
 
 - The workspace has one typed dispatch path. See the migration record for removed internals.
-- Workspace members (exactly three): `cli`, `cli-core`, `standards`.
+- Workspace members (exactly four): `cli`, `cli-core`, `factory-daemon`, `standards`.
 - Internal breaking changes are permitted in alpha. Public CLI behavior and
   persisted data are preserved unless a separate reviewed issue says otherwise.
 - The standalone Git hook package is not a workspace member and is not an application dependency.
-- No new application crates, no DI container, no speculative abstraction, no mandatory
-  async, no CQRS, no dynamic plugins.
+- No DI container, no speculative abstraction, no mandatory async, no CQRS, no dynamic plugins.
+- A new application crate requires a separate reviewed issue that updates this
+  contract, the conformance guide, and the architecture checks together.
 
 ## Crate and layer graph
 
@@ -45,33 +46,63 @@ flowchart TD
         SBOOT --> INF
     end
 
+    subgraph FACTORY["factory-daemon (domain module, opt-in)"]
+        direction TB
+        FCMD["commands/ (thin adapters)"]
+        FAPP["application/ (use cases + ports)"]
+        FDOM["domain/ (pure model, policies)"]
+        FINF["infrastructure/ (github_events / linux_service)"]
+        FBOOT["bootstrap.rs"]
+        FCMD --> FAPP
+        FAPP --> FDOM
+        FINF --> FDOM
+        FINF -. "implements ports" .-> FAPP
+        FBOOT --> FCMD
+        FBOOT --> FAPP
+        FBOOT --> FINF
+    end
+
     BOOT -->|"depends on"| CORE
     BOOT -. "optional feature: standards" .-> SBOOT
+    BOOT -. "optional feature: factory" .-> FBOOT
     SCMD -->|"uses Core contracts"| CORE
+    FCMD -->|"uses Core contracts"| CORE
 
     BOOT x-. "FORBIDDEN: internals / concrete IO" .-x INF
+    BOOT x-. "FORBIDDEN: internals / concrete IO / requests" .-x FINF
     CORE x-. "FORBIDDEN: no workspace / Ailura deps" .-x STD
+    CORE x-. "FORBIDDEN: no workspace / Ailura deps" .-x FACTORY
+    STD x-. "FORBIDDEN: no factory dependency" .-x FACTORY
     DOM x-. "FORBIDDEN: no outer layers / IO" .-x APP
     DOM x-. "FORBIDDEN: no outer layers / IO" .-x INF
     APP x-. "FORBIDDEN: no commands / core / infra" .-x SCMD
+    FDOM x-. "FORBIDDEN: no outer layers / IO / HTTP / CLI" .-x FAPP
+    FDOM x-. "FORBIDDEN: no outer layers / IO / HTTP / CLI" .-x FINF
+    FAPP x-. "FORBIDDEN: no commands / core / infra" .-x FCMD
 ```
 
 Dependency directions (allowed):
 
 | From | May depend on | Must not depend on |
 | --- | --- | --- |
-| `cli` | `cli-core`, `standards` (optional feature only), `clap`/wiring crates needed for composition | `standards` domain/application/infrastructure internals, GitHub/Git/filesystem/cache clients, per-command business inputs |
-| `cli-core` | std, `clap`, `serde`/`serde_json`, prompt/terminal/clipboard abstractions, generic error/runtime crates | any workspace crate, Ailura/standards names, repository sources, artifact paths, GitHub/Git/filesystem business logic |
+| `cli` | `cli-core`, `standards` (optional feature only), `factory-daemon` (optional feature only), `clap`/wiring crates needed for composition | `standards` or `factory-daemon` domain/application/infrastructure internals, GitHub/Git/filesystem/cache clients, request handlers, per-command business inputs |
+| `cli-core` | std, `clap`, `serde`/`serde_json`, prompt/terminal/clipboard abstractions, generic error/runtime crates | any workspace crate, Ailura/standards/factory names, repository sources, artifact paths, GitHub/Git/filesystem business logic |
 | `standards::commands` | `cli-core` contracts, `standards::application` use-case requests/results/ports, `clap` arg mapping | `standards::infrastructure` concrete types, `reqwest`/`tokio`/`toml_edit`/`tar`/`flate2`, filesystem/network details |
 | `standards::application` | `standards::domain`, application-owned port traits/types | `standards::commands`, `standards::infrastructure`, `cli-core`, `clap`, terminal/prompt/clipboard implementations |
 | `standards::domain` | std/core and pure data crates only when justified (none expected) | every other workspace layer, IO, network, filesystem, process, time, environment, serialization formats, CLI/framework types |
 | `standards::infrastructure` | `standards::domain` types, `standards::application` ports, concrete IO crates (`reqwest`, `tokio`, `toml_edit`, `flate2`, `tar`, `serde_*`, `std::fs/process`) | `standards::commands`, `cli-core`, `cli` |
 | `standards::bootstrap` | `standards::application`, `standards::infrastructure`, `standards::commands` wiring needs | `cli` |
+| `factory-daemon::commands` | `cli-core` contracts, `factory-daemon::application` use-case requests/results/ports, `clap` arg mapping | `factory-daemon::infrastructure` concrete types, HTTP/server/process/service concrete details |
+| `factory-daemon::application` | `factory-daemon::domain`, application-owned port traits/types | `factory-daemon::commands`, `factory-daemon::infrastructure`, `cli-core`, `clap`, HTTP/server/process/service implementations |
+| `factory-daemon::domain` | std/core and pure data crates only when justified (none expected) | every other workspace layer, IO, network, filesystem, process, time, environment, serialization formats, CLI/framework types, HTTP |
+| `factory-daemon::infrastructure` | `factory-daemon::domain` types, `factory-daemon::application` ports, concrete IO crates | `factory-daemon::commands`, `cli-core`, `cli` |
+| `factory-daemon::bootstrap` | `factory-daemon::application`, `factory-daemon::infrastructure`, `factory-daemon::commands` wiring needs | `cli` |
 
-`cli-core` has no workspace dependency. `standards` depends on `cli-core` for
-command contracts only; its application/domain layers do not import `cli-core`.
-The `domain` module must never import outer layers. The `application` module
-must not import commands, `cli-core`, or concrete infrastructure.
+`cli-core` has no workspace dependency. `standards` and `factory-daemon` depend
+on `cli-core` for command contracts only; their application/domain layers do not
+import `cli-core`. A `domain` module must never import outer layers. An
+`application` module must not import commands, `cli-core`, or concrete
+infrastructure. Neither `standards` nor `cli-core` depends on `factory-daemon`.
 
 ## Required target layout
 
@@ -84,7 +115,7 @@ crates/
         ailura.rs
         alu.rs
       commands/            # CLI composition registrations, no business logic
-      bootstrap.rs         # wires Core registry + optional Standards bootstrap
+      bootstrap.rs         # wires Core registry + optional module bootstraps
       lib.rs
     tests/
   cli-core/
@@ -98,6 +129,19 @@ crates/
       interaction/         # prompt/confirmation mode contracts (no concrete UI)
       adapters/            # terminal/prompt/clipboard concrete adapters
       error.rs             # structured error + exit mapping
+      lib.rs
+    tests/
+  factory-daemon/
+    Cargo.toml
+    src/
+      commands.rs          # thin Clap/Core adapters; no business rules
+      application.rs       # use cases + outbound ports
+      domain.rs            # pure model, policies
+      infrastructure/      # concrete adapters
+        github_events.rs   # GitHub delivery intake boundary
+        linux_service.rs   # Linux service management boundary
+        mod.rs
+      bootstrap.rs         # composes adapters for the CLI (no listener/command yet)
       lib.rs
     tests/
   standards/
@@ -152,14 +196,21 @@ directions above are mandatory.
 | Standards domain | `standards::domain` | manifest/lockfile/adoption/artifact/label/source models, invariants, desired state, reconciliation plans, policies | reading/writing files, network, process execution, terminal, serialization formats |
 | Standards infrastructure | `standards::infrastructure` | GitHub transport, git origin discovery, workspace/filesystem, cache/store, document codecs, template rendering, legacy migration | command routing, prompt decisions, domain policy choices |
 | Standards bootstrap | `standards::bootstrap` | concrete adapter selection and command registration wiring for CLI feature | business rules, CLI framework internals |
+| Factory command adapters | `factory-daemon::commands` | Clap arg shapes, command metadata, mapping to application requests, calling Core execution/render | GitHub intake, Linux service management, business rules, concrete infrastructure |
+| Factory use cases | `factory-daemon::application` | use cases, transaction boundaries, port traits | CLI parsing, HTTP handlers, concrete service/process implementations |
+| Factory domain | `factory-daemon::domain` | deterministic types, invariants, plans, policies | IO, network, process, CLI/framework types, HTTP |
+| Factory infrastructure | `factory-daemon::infrastructure` | concrete adapters; `github_events` for GitHub delivery intake, `linux_service` for Linux service management | command routing, domain policy choices, request handling in CLI composition root |
+| Factory bootstrap | `factory-daemon::bootstrap` | concrete adapter selection and command registration wiring for CLI feature | business rules, CLI framework internals, request handling |
 
 ## Composition entry points
 
 `cli::bootstrap::registry` registers the typed `version` command and calls
-`standards::register` when the feature is enabled.
-`standards::bootstrap` constructs infrastructure adapters and injects them at
-registration. Standards use cases depend on their own ports; parsing the CLI
-and producing terminal diagnostics stay at the command edge.
+`standards::register` / `factory_daemon::register` when their features are
+enabled. `standards::bootstrap` constructs infrastructure adapters and injects
+them at registration. `factory-daemon::bootstrap` is the composition boundary
+for the Factory module; it registers modules only and does not handle requests.
+Domain/application use cases depend on their own ports; parsing the CLI and
+producing terminal diagnostics stay at the command edge.
 
 ## Ownership examples (normative)
 
