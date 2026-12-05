@@ -103,17 +103,13 @@ pub fn build_show(snapshot: &dyn SnapshotReader, path: &str) -> SourceResult<Sho
         });
     }
     let bytes = snapshot.read_bytes(path)?;
-    let content = String::from_utf8(bytes.clone()).map_err(|_| {
-        crate::application::ports::SourceError::NotText {
-            path: path.to_string(),
-        }
-    })?;
+    let content = String::from_utf8(bytes.clone()).ok();
     Ok(ShowOutput {
         repository,
         revision,
         path: path.to_string(),
         kind: "file".to_string(),
-        content: Some(content),
+        content,
         entries: None,
         raw_bytes: Some(bytes),
     })

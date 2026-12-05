@@ -9,3 +9,6 @@ pub use error::Error;
 
 #[cfg(test)]
 mod test_support;
+
+#[cfg(test)]
+mod conformance;

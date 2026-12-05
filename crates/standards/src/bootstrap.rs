@@ -19,20 +19,39 @@ pub fn register_with_gateway(
     register_with_deps(
         registry,
         gateway,
-        crate::commands::lock::Lock::with_ports(
-            Arc::new(FsLockWorkspace),
-            Arc::new(GitHubSourcePort),
-        ),
-        crate::commands::sync::Sync::with_ports(Arc::new(FsSyncWorkspace), Arc::new(GhSyncRemote)),
+        PlannedCommands {
+            init: crate::commands::init::Init::with_ports(
+                Arc::new(FsWorkspace),
+                Arc::new(GitHubSourcePort),
+            ),
+            update: crate::commands::update::Update::with_ports(
+                Arc::new(FsWorkspace),
+                Arc::new(GitHubSourcePort),
+            ),
+            lock: crate::commands::lock::Lock::with_ports(
+                Arc::new(FsLockWorkspace),
+                Arc::new(GitHubSourcePort),
+            ),
+            sync: crate::commands::sync::Sync::with_ports(
+                Arc::new(FsSyncWorkspace),
+                Arc::new(GhSyncRemote),
+            ),
+        },
     )
 }
 
-/// Registers Standards with injected dependencies (for tests).
-fn register_with_deps(
+pub(crate) struct PlannedCommands {
+    pub init: crate::commands::init::Init,
+    pub update: crate::commands::update::Update,
+    pub lock: crate::commands::lock::Lock,
+    pub sync: crate::commands::sync::Sync,
+}
+
+/// Register the same command types with production or fixture-backed ports.
+pub(crate) fn register_with_deps(
     registry: &mut Registry,
     gateway: Arc<dyn crate::application::ports::SourcesGateway>,
-    lock: crate::commands::lock::Lock,
-    sync: crate::commands::sync::Sync,
+    planned: PlannedCommands,
 ) -> Result<(), RegistrationError> {
     let mut group = Group::new(
         "standards",
@@ -50,16 +69,10 @@ fn register_with_deps(
         gateway: gateway.clone(),
     })?;
     group.register(crate::commands::versions::Versions { gateway })?;
-    group.register_planned(crate::commands::init::Init::with_ports(
-        Arc::new(FsWorkspace),
-        Arc::new(GitHubSourcePort),
-    ))?;
-    group.register_planned(crate::commands::update::Update::with_ports(
-        Arc::new(FsWorkspace),
-        Arc::new(GitHubSourcePort),
-    ))?;
-    group.register_planned(lock)?;
-    group.register_planned(sync)?;
+    group.register_planned(planned.init)?;
+    group.register_planned(planned.update)?;
+    group.register_planned(planned.lock)?;
+    group.register_planned(planned.sync)?;
 
     registry.register_group(group)?;
     Ok(())

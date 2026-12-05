@@ -40,52 +40,41 @@ pub(crate) fn emit_handoff(
         return Ok(());
     }
     let Some(text) = handoff.text else {
-        let _ = writeln!(
+        return writeln!(
             ctx.stderr,
             "the pinned revision ships no handoff prompt; see the installation guide for the manual steps"
-        );
-        return Ok(());
+        ).map_err(handoff_output_error);
     };
-    match handoff.selection {
-        HandoffSelection::Clipboard => {
-            if let Some(cb) = ctx.services.clipboard {
-                match cb.copy(&text) {
-                    Ok(()) => {
-                        let _ = writeln!(ctx.stderr, "handoff prompt copied to the clipboard");
-                        return Ok(());
-                    }
-                    Err(tried) => {
-                        let _ = writeln!(
-                            ctx.stderr,
-                            "no clipboard writer ({tried}); the prompt follows"
-                        );
-                    }
+    if handoff.selection == HandoffSelection::Clipboard {
+        if let Some(clipboard) = ctx.services.clipboard {
+            match clipboard.copy(&text) {
+                Ok(()) => {
+                    return writeln!(ctx.stderr, "handoff prompt copied to the clipboard")
+                        .map_err(handoff_output_error);
                 }
-            }
-            let _ = writeln!(ctx.stderr, "clipboard unavailable; the prompt follows");
-            if ctx.format == OutputFormat::Json {
-                let _ = writeln!(
+                Err(tried) => writeln!(
                     ctx.stderr,
-                    "handoff prompt available at docs/agent-handoff.md"
-                );
-            } else {
-                let _ = write!(ctx.stdout, "\n{text}");
+                    "no clipboard writer ({tried}); the prompt follows"
+                )
+                .map_err(handoff_output_error)?,
             }
-            Ok(())
         }
-        HandoffSelection::Console => {
-            if ctx.format == OutputFormat::Json {
-                let _ = writeln!(
-                    ctx.stderr,
-                    "handoff prompt available at docs/agent-handoff.md"
-                );
-            } else {
-                let _ = write!(ctx.stdout, "\n{text}");
-            }
-            Ok(())
-        }
-        HandoffSelection::None => Ok(()),
+        writeln!(ctx.stderr, "clipboard unavailable; the prompt follows")
+            .map_err(handoff_output_error)?;
     }
+    if ctx.format == OutputFormat::Json {
+        writeln!(
+            ctx.stderr,
+            "handoff prompt available at docs/agent-handoff.md"
+        )
+        .map_err(handoff_output_error)
+    } else {
+        write!(ctx.stdout, "\n{text}").map_err(handoff_output_error)
+    }
+}
+
+fn handoff_output_error(error: std::io::Error) -> CommandError {
+    CommandError::runtime("handoff_output_failed", error.to_string())
 }
 
 pub(crate) fn prepare_adoption(
