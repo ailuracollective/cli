@@ -1,5 +1,5 @@
-use ailura_standard::Error;
-use ailura_standard::adoption::Adoption;
+use crate::Error;
+use crate::domain::adoption::AdoptionManifest as Adoption;
 
 /// Rewrites the inputs a repository must own instead of the source's.
 pub fn patch(text: &str, adoption: &Adoption) -> Result<String, Error> {

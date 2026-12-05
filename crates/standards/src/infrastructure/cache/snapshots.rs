@@ -4,14 +4,14 @@ use std::path::PathBuf;
 use crate::Error;
 use crate::application::ports::{SnapshotEntry, SnapshotReader, SourceError, SourceResult};
 
-pub use ailura_standard::domain::snapshot::Entry;
+pub use crate::infrastructure::cache::snapshot_files::Entry;
 
 #[derive(Debug, Clone)]
-pub struct Snapshot(ailura_standard::domain::snapshot::Snapshot);
+pub struct Snapshot(crate::infrastructure::cache::snapshot_files::Snapshot);
 
 impl Snapshot {
     pub fn new(origin: impl Into<String>, root: PathBuf) -> Self {
-        Self(ailura_standard::domain::snapshot::Snapshot::new(
+        Self(crate::infrastructure::cache::snapshot_files::Snapshot::new(
             origin, root,
         ))
     }
@@ -39,7 +39,7 @@ impl Snapshot {
     pub fn list(&self, path: &str) -> Result<Vec<Entry>, Error> {
         self.0.list(path).map_err(map_err)
     }
-    pub fn inner(&self) -> &ailura_standard::domain::snapshot::Snapshot {
+    pub fn inner(&self) -> &crate::infrastructure::cache::snapshot_files::Snapshot {
         &self.0
     }
 }

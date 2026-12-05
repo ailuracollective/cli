@@ -1,7 +1,7 @@
 use std::io::Write;
 
 use crate::Error;
-use crate::standard::labels::{DeleteReport, SyncAction, SyncReport};
+use crate::application::labels::{DeleteReport, SyncAction, SyncReport};
 
 pub(in crate::commands::sync) fn print_sync_details(
     stdout: &mut (impl Write + ?Sized),

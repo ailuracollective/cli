@@ -2,13 +2,13 @@ use std::ffi::OsString;
 use std::io::Write;
 use std::process::ExitCode;
 
-use clap::{Arg, ArgMatches};
+use clap::Arg;
 
 pub use self::group::Group;
 use self::group::GroupAdapter;
 use self::validation::{record_name, validate_name};
-use crate::command::{Command, CommandContext, CommandMetadata, Services};
-use crate::error::{CommandError, CommandResult};
+use crate::command::{Command, CommandContext, Services};
+use crate::error::CommandError;
 use crate::execution::PlannedCommand;
 use crate::execution::pipeline::{preparse_output_format, render_runtime_error};
 use crate::output::{OutputFormat, render_error_json};
@@ -57,33 +57,6 @@ impl Registry {
         validate_name(&self.root.names, &meta)?;
         record_name(&mut self.root.names, &meta);
         self.root.commands.push(Box::new(GroupAdapter { group }));
-        Ok(self)
-    }
-
-    pub fn register_raw(
-        &mut self,
-        metadata: CommandMetadata,
-        command: clap::Command,
-        handler: fn(&ArgMatches, &mut CommandContext<'_>) -> CommandResult<()>,
-    ) -> Result<&mut Self, RegistrationError> {
-        self.root.register_raw(
-            metadata,
-            command,
-            &[OutputFormat::Human, OutputFormat::Json],
-            handler,
-        )?;
-        Ok(self)
-    }
-
-    pub fn register_raw_with_formats(
-        &mut self,
-        metadata: CommandMetadata,
-        command: clap::Command,
-        supported_formats: &'static [OutputFormat],
-        handler: fn(&ArgMatches, &mut CommandContext<'_>) -> CommandResult<()>,
-    ) -> Result<&mut Self, RegistrationError> {
-        self.root
-            .register_raw(metadata, command, supported_formats, handler)?;
         Ok(self)
     }
 

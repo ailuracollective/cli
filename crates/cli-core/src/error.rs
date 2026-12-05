@@ -7,8 +7,7 @@ pub struct CommandError {
     code: String,
     message: String,
     exit_code: u8,
-    /// If true, the error was already written to stderr (transitional).
-    reported: bool,
+    presentation: Option<Box<ErrorPresentation>>,
 }
 
 impl CommandError {
@@ -17,7 +16,7 @@ impl CommandError {
             code: code.into(),
             message: message.into(),
             exit_code: exit_code.max(1),
-            reported: false,
+            presentation: None,
         }
     }
 
@@ -33,16 +32,6 @@ impl CommandError {
         Self::runtime("error", message)
     }
 
-    /// The command already reported its failure (legacy/transitional).
-    pub fn reported() -> Self {
-        Self {
-            code: "error".to_string(),
-            message: "command failed".to_string(),
-            exit_code: 1,
-            reported: true,
-        }
-    }
-
     pub fn code(&self) -> &str {
         &self.code
     }
@@ -55,13 +44,21 @@ impl CommandError {
         self.exit_code
     }
 
-    pub fn is_reported(&self) -> bool {
-        self.reported
+    /// Attach a structured result and terminal diagnostics for the runtime to render.
+    pub fn with_details(mut self, document: serde_json::Value, diagnostics: Vec<String>) -> Self {
+        self.presentation = Some(Box::new(ErrorPresentation {
+            document,
+            diagnostics,
+        }));
+        self
     }
 
-    pub fn with_reported(mut self) -> Self {
-        self.reported = true;
-        self
+    pub fn details(&self) -> Option<&serde_json::Value> {
+        self.presentation.as_ref().map(|p| &p.document)
+    }
+
+    pub(crate) fn diagnostics(&self) -> Option<&[String]> {
+        self.presentation.as_ref().map(|p| p.diagnostics.as_slice())
     }
 }
 
@@ -80,3 +77,9 @@ impl From<io::Error> for CommandError {
 }
 
 pub type CommandResult<T> = Result<T, CommandError>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ErrorPresentation {
+    document: serde_json::Value,
+    diagnostics: Vec<String>,
+}

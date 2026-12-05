@@ -1,6 +1,6 @@
 use std::process::Command;
 
-use ailura_standard::labels::{
+use crate::application::labels::{
     DeleteReport, Label, LabelFailure, SyncAction, SyncReport, SyncedLabel, deletion_plan,
     same_name,
 };
@@ -43,27 +43,28 @@ impl GhRunner for ProcessGh {
     }
 }
 
-pub fn list_remote_labels(repo: &str) -> Result<Vec<String>, ailura_standard::labels::Error> {
+pub fn list_remote_labels(repo: &str) -> Result<Vec<String>, crate::application::labels::Error> {
     list_remote_labels_with(&ProcessGh, repo)
 }
 
 pub fn list_remote_labels_with(
     runner: &impl GhRunner,
     repo: &str,
-) -> Result<Vec<String>, ailura_standard::labels::Error> {
+) -> Result<Vec<String>, crate::application::labels::Error> {
     let endpoint = format!("repos/{repo}/labels?per_page=100");
     let result = runner.run(&["api", "--paginate", "--slurp", &endpoint]);
     if result.code != 0 {
-        return Err(ailura_standard::labels::Error::LabelList {
+        return Err(crate::application::labels::Error::LabelList {
             repo: repo.to_string(),
             reason: result.output,
         });
     }
-    ailura_standard::domain::labels::reconciliation::parse_remote_label_names(&result.output)
-        .map_err(|reason| ailura_standard::labels::Error::LabelList {
+    parse_remote_label_names(&result.output).map_err(|reason| {
+        crate::application::labels::Error::LabelList {
             repo: repo.to_string(),
             reason,
-        })
+        }
+    })
 }
 
 pub fn sync(repo: &str, labels: &[Label], remote: &[String]) -> SyncReport {
@@ -230,4 +231,30 @@ fn is_systemic(code: i32, output: &str) -> bool {
     ]
     .iter()
     .any(|needle| lower.contains(needle))
+}
+
+pub const MAX_REMOTE_LABELS: usize = 100_000;
+
+pub fn parse_remote_label_names(output: &str) -> Result<Vec<String>, String> {
+    #[derive(serde::Deserialize)]
+    struct RemoteLabel {
+        name: String,
+    }
+
+    let pages: Vec<Vec<RemoteLabel>> = serde_json::from_str(output)
+        .map_err(|err| format!("invalid paginated `gh api` label response: {err}"))?;
+    let count = pages.iter().map(Vec::len).sum();
+    if count > MAX_REMOTE_LABELS {
+        return Err(format!(
+            "remote returned {count} labels, exceeding the defensive limit of {MAX_REMOTE_LABELS}"
+        ));
+    }
+    let mut names = Vec::with_capacity(count);
+    for label in pages.into_iter().flatten() {
+        if label.name.trim().is_empty() {
+            return Err("invalid paginated `gh api` label response: empty label name".to_string());
+        }
+        names.push(label.name);
+    }
+    Ok(names)
 }

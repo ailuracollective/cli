@@ -1,6 +1,11 @@
-use ailura_standard::labels::{self, Label, LocalConfig};
+use crate::application::labels::{self, Label, LocalConfig};
 
 use crate::Error;
+
+pub trait LabelCodec {
+    fn parse(&self, text: &str) -> Result<Vec<Label>, Error>;
+    fn render(&self, labels: &[Label]) -> String;
+}
 
 /// Result of composing canonical labels with local overrides and existing labels.
 #[derive(Debug, Clone)]
@@ -22,12 +27,13 @@ pub struct ComposedLabels {
 /// when they are not core, not already an extension, and not dropped. This
 /// preserves the behavior previously duplicated in lock and adoption.
 pub fn compose(
+    codec: &dyn LabelCodec,
     core: &[Label],
     mut local: LocalConfig,
     existing_labels_yaml: Option<&str>,
 ) -> Result<ComposedLabels, Error> {
     if let Some(text) = existing_labels_yaml {
-        if let Ok(existing) = labels::parse_manifest(text) {
+        if let Ok(existing) = codec.parse(text) {
             for label in existing {
                 let in_core = core
                     .iter()
@@ -49,7 +55,7 @@ pub fn compose(
 
     let collisions = labels::detect_collisions(core, &local);
     let managed = labels::effective_labels(core, &local)?;
-    let yaml = labels::render_yaml(&managed);
+    let yaml = codec.render(&managed);
 
     Ok(ComposedLabels {
         local,

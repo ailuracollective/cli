@@ -1,8 +1,8 @@
 [package]
 name = "tools"
-version.workspace = true
-edition.workspace = true
-rust-version.workspace = true
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
 
 [dependencies]
 commitlint-rs = "0.2.4"

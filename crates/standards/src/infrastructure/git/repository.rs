@@ -31,49 +31,7 @@ pub fn current_origin_github_repo_with(runner: &impl CommandRunner) -> Option<St
     github_slug_from_remote(&remote).ok()
 }
 
-pub fn parse_github_repo(repo: &str) -> Result<String, String> {
-    github_slug_from_remote(repo).or_else(|_| {
-        let trimmed = repo.trim();
-        if is_owner_repo(trimmed) {
-            Ok(trimmed.to_string())
-        } else {
-            Err(repo.to_string())
-        }
-    })
-}
-
-pub fn github_slug_from_remote(remote: &str) -> Result<String, String> {
-    let remote = remote.trim();
-    let path = if let Some(path) = remote
-        .strip_prefix("https://github.com/")
-        .or_else(|| remote.strip_prefix("http://github.com/"))
-        .or_else(|| remote.strip_prefix("ssh://git@github.com/"))
-    {
-        path
-    } else if let Some(path) = remote.strip_prefix("git@github.com:") {
-        path
-    } else {
-        return Err(remote.to_string());
-    };
-
-    let slug = path.trim_end_matches('/').trim_end_matches(".git");
-    if is_owner_repo(slug) {
-        Ok(slug.to_string())
-    } else {
-        Err(remote.to_string())
-    }
-}
-
-pub fn is_owner_repo(value: &str) -> bool {
-    let mut parts = value.split('/');
-    let Some(owner) = parts.next() else {
-        return false;
-    };
-    let Some(repo) = parts.next() else {
-        return false;
-    };
-    !owner.is_empty() && !repo.is_empty() && parts.next().is_none()
-}
+pub use crate::domain::source::{github_slug_from_remote, is_owner_repo, parse_github_repo};
 
 #[cfg(test)]
 mod tests {

@@ -20,13 +20,13 @@ fn manifest_roundtrip_preserves_unknown_keys_and_comments() {
     let path = dir.join(".ailura/standards/manifest.toml");
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(&path, "# top comment\nschema-version = 1\nmodules = [\"github-policy\"]\ncustom_keep = \"yes\"\n\n[source]\nchannel = \"release\"\nversion = \"1.2.3\"\n\n[project]\ntype = \"single\"\n").unwrap();
-    let loaded = standards::standard::manifest::Manifest::load(&dir)
+    let loaded = standards::infrastructure::documents::manifest::Manifest::load(&dir)
         .unwrap()
         .unwrap();
     assert_eq!(loaded.manifest.source.version.as_deref(), Some("1.2.3"));
     // mutate via document
     let mut doc = loaded.document.clone();
-    standards::standard::manifest::set_source_version(&mut doc, Some("2.0.0"));
+    standards::infrastructure::documents::manifest::set_source_version(&mut doc, Some("2.0.0"));
     let out = doc.to_string();
     assert!(out.contains("custom_keep = \"yes\""));
     assert!(out.contains("# top comment"));
@@ -37,10 +37,10 @@ fn manifest_roundtrip_preserves_unknown_keys_and_comments() {
 #[test]
 fn lockfile_roundtrip() {
     let dir = tmp("lock");
-    let lock = standards::standard::lockfile::Lockfile {
+    let lock = standards::infrastructure::documents::lockfile::Lockfile {
         schema_version: 1,
         modules: vec!["github-policy".to_string()],
-        source: standards::standard::lockfile::LockSource {
+        source: standards::infrastructure::documents::lockfile::LockSource {
             version: Some("1.0.0".into()),
             revision: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
         },
@@ -62,7 +62,7 @@ fn overrides_legacy_migration_path_is_readable() {
         "extends:\n  - name: custom\n    color: abcdef\n    description: hi\n",
     )
     .unwrap();
-    let loaded = standards::standard::overrides::load(&dir).unwrap();
+    let loaded = standards::infrastructure::documents::overrides::load(&dir).unwrap();
     // should load without error (format compatibility)
     let _ = loaded;
     let _ = fs::remove_dir_all(dir);
@@ -71,6 +71,6 @@ fn overrides_legacy_migration_path_is_readable() {
 #[test]
 fn labels_yaml_compatibility() {
     let y = "- name: bug\n  color: ff0000\n  description: Bug\n";
-    let labels = standards::standard::labels::parse_manifest(y).unwrap();
+    let labels = standards::infrastructure::documents::labels::parse_manifest(y).unwrap();
     assert_eq!(labels[0].name, "bug");
 }

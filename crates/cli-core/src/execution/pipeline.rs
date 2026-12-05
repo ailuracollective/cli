@@ -29,7 +29,17 @@ pub fn render_runtime_error(
     format: OutputFormat,
     ctx: &mut CommandContext<'_>,
 ) -> ExitCode {
-    if err.is_reported() {
+    if let Some(document) = err.details() {
+        match format {
+            OutputFormat::Json => {
+                let _ = crate::output::write_json_line(ctx.stdout, document);
+            }
+            OutputFormat::Human | OutputFormat::Raw => {
+                for line in err.diagnostics().unwrap_or_default() {
+                    let _ = writeln!(ctx.stderr, "{line}");
+                }
+            }
+        }
         return ExitCode::from(err.exit_code());
     }
     match format {

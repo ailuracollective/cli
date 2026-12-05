@@ -1,10 +1,15 @@
 use std::path::PathBuf;
 
-use ailura_standard::labels::{self, DeleteReport, Label, LocalConfig, SyncAction, SyncReport};
-use cli_core::execution::Plan;
+use crate::application::labels::{self, DeleteReport, Label, LocalConfig, SyncAction, SyncReport};
 use serde::Serialize;
 
 use crate::Error;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SyncTarget {
+    Current,
+    Named,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TargetRepo {
@@ -28,15 +33,13 @@ pub trait SyncRemotePort: Send + Sync {
 
 /// Local workspace port for sync.
 pub trait SyncWorkspacePort: Send + Sync {
-    fn read_labels_file(&self, path: &std::path::Path) -> Result<String, Error>;
+    fn load_labels(&self, path: &std::path::Path) -> Result<Vec<Label>, Error>;
     fn current_target_repo(&self) -> Option<String>;
 }
 
 #[derive(Debug, Clone)]
 pub struct PrepareSyncInput {
     pub labels_path: PathBuf,
-    pub named_repo: Option<String>,
-    pub target_choice: Option<crate::cli::SyncTarget>,
     pub all: bool,
     pub delete_unmanaged: bool,
     pub dry_run: bool,
@@ -66,29 +69,6 @@ pub struct SyncPlan {
     pub verbose: bool,
     pub keep: Vec<String>,
     pub warnings: Vec<String>,
-}
-
-impl Plan for SyncPlan {
-    fn requires_confirmation(&self) -> bool {
-        self.delete_unmanaged && !self.dry_run && !self.yes && !self.deletions.planned.is_empty()
-    }
-
-    fn protection_error(&self) -> Option<cli_core::CommandError> {
-        if self.delete_unmanaged && !self.dry_run && self.threshold_exceeded && !self.force {
-            Some(cli_core::CommandError::new(
-                "deletion_threshold_exceeded",
-                format!(
-                    "deletion safeguard: {} planned deletion(s) exceed the limit of {} for {} remote label(s); use --force to bypass the deletion threshold (protected labels are never deleted)",
-                    self.deletions.planned.len(),
-                    self.threshold_limit,
-                    self.remote.len()
-                ),
-                1,
-            ))
-        } else {
-            None
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -122,7 +102,7 @@ pub struct SyncSimulation {
 
 pub fn resolve_target(
     named: Option<String>,
-    choice: Option<crate::cli::SyncTarget>,
+    choice: Option<SyncTarget>,
     current: Option<String>,
 ) -> TargetDecision {
     let Some(named) = named else {
@@ -140,7 +120,7 @@ pub fn resolve_target(
 
     let Some(current) = current else {
         return match choice {
-            Some(crate::cli::SyncTarget::Current) => TargetDecision::Ask {
+            Some(SyncTarget::Current) => TargetDecision::Ask {
                 named,
                 current: String::new(),
             },
@@ -153,7 +133,7 @@ pub fn resolve_target(
 
     if named.eq_ignore_ascii_case(&current) {
         return TargetDecision::Use(match choice {
-            Some(crate::cli::SyncTarget::Named) => TargetRepo {
+            Some(SyncTarget::Named) => TargetRepo {
                 repo: named,
                 load_local: false,
             },
@@ -165,11 +145,11 @@ pub fn resolve_target(
     }
 
     match choice {
-        Some(crate::cli::SyncTarget::Current) => TargetDecision::Use(TargetRepo {
+        Some(SyncTarget::Current) => TargetDecision::Use(TargetRepo {
             repo: current,
             load_local: true,
         }),
-        Some(crate::cli::SyncTarget::Named) => TargetDecision::Use(TargetRepo {
+        Some(SyncTarget::Named) => TargetDecision::Use(TargetRepo {
             repo: named,
             load_local: false,
         }),
@@ -183,8 +163,7 @@ pub fn prepare(
     input: PrepareSyncInput,
     resolved_target: TargetRepo,
 ) -> Result<SyncPlan, Error> {
-    let manifest_text = workspace.read_labels_file(&input.labels_path)?;
-    let labels_parsed = labels::parse_manifest(&manifest_text)?;
+    let labels_parsed = workspace.load_labels(&input.labels_path)?;
 
     if labels_parsed.is_empty() {
         return Err(Error::LabelManifest {
@@ -249,33 +228,87 @@ pub fn prepare(
     })
 }
 
-pub fn apply(
-    remote: &dyn SyncRemotePort,
-    plan: &SyncPlan,
-) -> Result<(SyncReport, DeleteReport), Error> {
-    let synced = remote.sync(&plan.repo, &plan.selected, &plan.remote);
-
-    let deleted = if plan.delete_unmanaged
-        && !plan.deletions.planned.is_empty()
-        && !synced.systemic_failure()
-    {
-        // Execute only the fixed planned names. Do not recalculate.
-        remote.delete_planned(&plan.repo, &plan.deletions.planned)
-    } else {
-        DeleteReport::default()
-    };
-
-    let failed = synced.failed.len() + deleted.failed.len();
-    if failed > 0 {
-        return Err(Error::LabelOperationsFailed { count: failed });
-    }
-    Ok((synced, deleted))
-}
-
-pub fn count_actions(report: &SyncReport, action: SyncAction) -> usize {
+fn count_actions(report: &SyncReport, action: SyncAction) -> usize {
     report
         .synced
         .iter()
         .filter(|label| label.action == action)
         .count()
+}
+
+pub struct SyncCounts {
+    pub selected: usize,
+    pub create: usize,
+    pub update: usize,
+    pub delete: usize,
+}
+
+pub fn simulate(plan: &SyncPlan) -> SyncCounts {
+    let creates = plan
+        .selected
+        .iter()
+        .filter(|label| {
+            !plan
+                .remote
+                .iter()
+                .any(|name| labels::same_name(name, &label.name))
+        })
+        .count();
+    let updates = plan.selected.len() - creates;
+    let delete_count = if plan.delete_unmanaged {
+        plan.deletions.planned.len()
+    } else {
+        0
+    };
+    SyncCounts {
+        selected: plan.selected.len(),
+        create: creates,
+        update: updates,
+        delete: delete_count,
+    }
+}
+
+pub enum SyncEvent<'a> {
+    Synced(&'a SyncReport),
+    Deleted(&'a DeleteReport),
+    DeletionSkipped,
+}
+
+pub struct SyncResult {
+    pub synced: usize,
+    pub created: usize,
+    pub updated: usize,
+    pub deleted: usize,
+    pub failed: usize,
+}
+
+/// Apply the authorized changes in order. A systemic failure never proceeds to
+/// delete, and deletion uses exactly the names captured in the authorized plan.
+pub fn apply(
+    remote: &dyn SyncRemotePort,
+    plan: &SyncPlan,
+    mut observe: impl FnMut(SyncEvent<'_>) -> Result<(), Error>,
+) -> Result<SyncResult, Error> {
+    let synced = remote.sync(&plan.repo, &plan.selected, &plan.remote);
+    observe(SyncEvent::Synced(&synced))?;
+    let deleted = if plan.delete_unmanaged
+        && !plan.deletions.planned.is_empty()
+        && !synced.systemic_failure()
+    {
+        let report = remote.delete_planned(&plan.repo, &plan.deletions.planned);
+        observe(SyncEvent::Deleted(&report))?;
+        report
+    } else {
+        if plan.delete_unmanaged && synced.systemic_failure() {
+            observe(SyncEvent::DeletionSkipped)?;
+        }
+        DeleteReport::default()
+    };
+    Ok(SyncResult {
+        synced: synced.synced.len(),
+        created: count_actions(&synced, SyncAction::Created),
+        updated: count_actions(&synced, SyncAction::Updated),
+        deleted: deleted.deleted.len(),
+        failed: synced.failed.len() + deleted.failed.len(),
+    })
 }

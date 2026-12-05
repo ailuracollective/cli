@@ -83,6 +83,16 @@ struct FakeGateway {
     store: Store,
 }
 impl SourcesGateway for FakeGateway {
+    fn snapshot_reader(
+        &self,
+        handle: &standards::application::ports::SnapshotLocation,
+    ) -> Box<dyn standards::application::ports::SnapshotReader> {
+        Box::new(standards::infrastructure::cache::Snapshot::new(
+            handle.origin(),
+            handle.root().to_path_buf(),
+        ))
+    }
+
     fn source_provider(&self, _repo: &str) -> SourceResult<Box<dyn SourceProvider>> {
         Ok(Box::new(ProviderClone(self.provider.clone())))
     }
@@ -324,4 +334,153 @@ fn registry_rejects_raw_for_list() {
         "err:{err}"
     );
     let _ = fs::remove_dir_all(dir);
+}
+
+fn registered_commands() -> cli_core::Registry {
+    let mut registry = cli_core::Registry::new("test", "0.0.0", "Registry tests");
+    standards::register(&mut registry).unwrap();
+    registry
+}
+
+#[test]
+fn real_registry_lists_all_seven_standards_commands_and_their_aliases() {
+    let registry = registered_commands();
+    for (name, alias) in [
+        ("list", "ls"),
+        ("show", "sh"),
+        ("versions", "v"),
+        ("init", "i"),
+        ("update", "u"),
+        ("lock", "l"),
+        ("sync", "sy"),
+    ] {
+        let parsed = registry
+            .clap_command()
+            .try_get_matches_from(["test", "s", alias, "--help"])
+            .unwrap_err();
+        assert_eq!(
+            parsed.kind(),
+            clap::error::ErrorKind::DisplayHelp,
+            "{name}: {parsed}"
+        );
+    }
+}
+
+#[test]
+fn registered_sync_schema_preserves_explicit_deletion_and_scripted_options() {
+    let registry = registered_commands();
+    let plain = registry
+        .clap_command()
+        .try_get_matches_from(["test", "standards", "sync"])
+        .unwrap();
+    let sync = plain
+        .subcommand_matches("standards")
+        .unwrap()
+        .subcommand_matches("sync")
+        .unwrap();
+    assert!(!sync.get_flag("delete_unmanaged"));
+
+    let scripted = registry
+        .clap_command()
+        .try_get_matches_from([
+            "test",
+            "standards",
+            "sync",
+            "acme/named",
+            "--delete-unmanaged",
+            "--yes",
+            "--force",
+            "--keep",
+            "meta/",
+            "--keep",
+            "old-*",
+            "--ni",
+            "--target",
+            "named",
+            "--verbose",
+        ])
+        .unwrap();
+    let sync = scripted
+        .subcommand_matches("standards")
+        .unwrap()
+        .subcommand_matches("sync")
+        .unwrap();
+    assert!(sync.get_flag("delete_unmanaged"));
+    assert!(sync.get_flag("yes"));
+    assert!(sync.get_flag("force"));
+    assert!(sync.get_flag("non_interactive"));
+    assert!(sync.get_flag("verbose"));
+    assert_eq!(
+        sync.get_many::<String>("keep")
+            .unwrap()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["meta/", "old-*"]
+    );
+
+    for option in ["--yes", "--force"] {
+        assert!(
+            registry
+                .clap_command()
+                .try_get_matches_from(["test", "standards", "sync", option])
+                .is_err()
+        );
+    }
+    let help = registry
+        .clap_command()
+        .try_get_matches_from(["test", "standards", "sync", "--help"])
+        .unwrap_err()
+        .to_string();
+    for detail in [
+        "DESTRUCTIVE",
+        ".github/labels.yml",
+        "--yes",
+        "--target",
+        "--keep",
+        "--force",
+        "exact label name",
+        "family prefix",
+        "trailing `*` glob",
+        "case-insensitive",
+        "never bypasses protected patterns or confirmation",
+        "read remote labels",
+        "no `[Ailura]` marker",
+    ] {
+        assert!(help.contains(detail), "Missing {detail:?} in:\n{help}");
+    }
+}
+
+#[test]
+fn registered_adoption_schema_preserves_conflicts_and_short_aliases() {
+    let registry = registered_commands();
+    for conflict in [["--deploy", "--no-deploy"], ["--policy", "--no-policy"]] {
+        let args = ["test", "standards", "init", conflict[0], conflict[1]];
+        assert!(registry.clap_command().try_get_matches_from(args).is_err());
+    }
+    for flags in [["-i", "--non-interactive"], ["--interactive", "--ni"]] {
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let code = registry.run(
+            [
+                "test",
+                "standards",
+                "init",
+                flags[0],
+                flags[1],
+                "-o",
+                "json",
+            ],
+            &mut out,
+            &mut err,
+        );
+        assert_eq!(code, std::process::ExitCode::from(2));
+        let doc = serde_json::from_slice::<serde_json::Value>(&out).unwrap();
+        assert!(doc.to_string().contains("invalid_usage"));
+        assert!(err.is_empty());
+    }
+    let args = registry
+        .clap_command()
+        .try_get_matches_from(["test", "standards", "init", "-i"])
+        .unwrap();
+    assert!(args.get_flag("interactive"));
 }

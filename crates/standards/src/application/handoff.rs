@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use ailura_standard::domain::adoption::AdoptionInput;
-use ailura_standard::domain::source::Source;
+use crate::domain::adoption::AdoptionInput;
+use crate::domain::source::Source;
 
 use crate::Error;
 
