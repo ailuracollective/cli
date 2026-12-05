@@ -135,6 +135,7 @@ pub(crate) fn ask_common(
 }
 
 /// Shows the conflicting files and asks whether to overwrite them.
+#[allow(dead_code)]
 pub(crate) fn confirm_overwrite(
     plan: &Plan,
     stdout: &mut (impl Write + ?Sized),

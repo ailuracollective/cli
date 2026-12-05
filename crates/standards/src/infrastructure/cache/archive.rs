@@ -77,7 +77,6 @@ mod tests {
     use super::*;
     use flate2::Compression;
     use flate2::write::GzEncoder;
-    use std::io::Write;
 
     fn tarball(entries: &[(&str, &[u8], tar::EntryType)]) -> Vec<u8> {
         let mut bytes = Vec::new();

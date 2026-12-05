@@ -30,6 +30,7 @@ impl Drop for TempDir {
 }
 
 /// Builds a `.tar.gz` the way GitHub does, with every member under one root directory.
+#[allow(dead_code)]
 pub fn tarball(entries: &[(&str, &str)]) -> Vec<u8> {
     let encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
     let mut builder = tar::Builder::new(encoder);
