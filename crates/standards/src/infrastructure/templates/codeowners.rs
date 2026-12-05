@@ -1,5 +1,5 @@
-use ailura_standard::adoption::Adoption;
-use ailura_standard::catalog::{ARTIFACTS, CODEOWNERS, installed};
+use crate::domain::adoption::AdoptionManifest as Adoption;
+use crate::domain::catalog::{ARTIFACTS, CODEOWNERS, installed};
 
 pub fn render(owners: &[String], adoption: &Adoption) -> String {
     let owners = owners.join(" ");

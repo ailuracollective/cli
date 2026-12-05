@@ -1,34 +1,22 @@
 use std::io::Write;
 
 use cli_core::{
-    Authorization, CommandContext, CommandError, CommandMetadata, CommandResult, OutputFormat,
+    Authorization, CommandContext, CommandMetadata, CommandResult, OutputFormat,
     PlannedCapabilities, PlannedCommand, RenderOutput,
 };
 use serde::Serialize;
 
 use crate::application::adoption::{self, AdoptionPlan, SourcePort, WorkspacePort};
+use crate::commands::adoption::AdoptionArgs;
+use crate::commands::adoption::{self as adoption_support, AdoptionHandoff};
 use crate::commands::inputs::adoption::AdoptionInput;
-use crate::commands::shared::adoption_support::AdoptionArgs;
-use crate::commands::shared::adoption_support::{self, AdoptionHandoff};
-use crate::infrastructure::adoption_gateway::{FsWorkspace, GitHubSourcePort};
 use std::sync::Arc;
 
 pub struct Update {
     workspace: Arc<dyn WorkspacePort>,
     source: Arc<dyn SourcePort>,
 }
-impl Default for Update {
-    fn default() -> Self {
-        Self::new()
-    }
-}
 impl Update {
-    pub fn new() -> Self {
-        Self {
-            workspace: Arc::new(FsWorkspace),
-            source: Arc::new(GitHubSourcePort),
-        }
-    }
     pub fn with_ports(workspace: Arc<dyn WorkspacePort>, source: Arc<dyn SourcePort>) -> Self {
         Self { workspace, source }
     }
@@ -141,7 +129,11 @@ impl PlannedCommand for Update {
             warnings: plan.warnings.clone(),
         })
     }
-    fn apply(&self, plan: Self::Plan, ctx: &mut CommandContext<'_>) -> CommandResult<Self::Output> {
+    fn apply(
+        &self,
+        plan: Self::Plan,
+        _ctx: &mut CommandContext<'_>,
+    ) -> CommandResult<Self::Output> {
         match adoption::apply(self.workspace.as_ref(), plan, "update") {
             Ok(outcome) => {
                 let r = outcome.report;
@@ -162,17 +154,12 @@ impl PlannedCommand for Update {
                         "{} file(s) differ from the standard; re-run with --force to overwrite them",
                         out.conflicts.len()
                     );
-                    match ctx.format {
-                        OutputFormat::Json => {
-                            let doc = serde_json::json!({"status":"failed","report":out,"error":{"code":"conflicts","message":msg}});
-                            cli_core::output::write_json_line(ctx.stdout, &doc)
-                                .map_err(|e| CommandError::runtime("io_error", e.to_string()))?;
-                        }
-                        OutputFormat::Human | OutputFormat::Raw => {
-                            let _ = writeln!(ctx.stderr, "{msg}");
-                        }
-                    }
-                    return Err(CommandError::new("conflicts", msg, 1).with_reported());
+                    return Err(adoption_support::adoption_failure(
+                        "conflicts",
+                        msg.clone(),
+                        out,
+                        vec![msg],
+                    ));
                 }
                 Ok(out)
             }
@@ -191,21 +178,16 @@ impl PlannedCommand for Update {
                     conflicts: report.conflicts,
                     warnings: report.warnings,
                 };
-                match ctx.format {
-                    OutputFormat::Json => {
-                        let doc = serde_json::json!({"status":"failed","report":partial,"error":{"code":code,"message":msg}});
-                        cli_core::output::write_json_line(ctx.stdout, &doc)
-                            .map_err(|e| CommandError::runtime("io_error", e.to_string()))?;
-                    }
-                    OutputFormat::Human | OutputFormat::Raw => {
-                        let _ = writeln!(
-                            ctx.stderr,
-                            "apply failed after partial state (created={}, updated={}): {}",
-                            partial.created, partial.updated, msg
-                        );
-                    }
-                }
-                Err(CommandError::new(code, msg, 1).with_reported())
+                let text = format!(
+                    "apply failed after partial state (created={}, updated={}): {}",
+                    partial.created, partial.updated, msg
+                );
+                Err(adoption_support::adoption_failure(
+                    code,
+                    msg,
+                    partial,
+                    vec![text],
+                ))
             }
         }
     }
@@ -236,10 +218,10 @@ mod tests {
     use crate::application::adoption::{
         ExistingState, HandoffSelection, SnapshotContent, SourcePort, WorkspacePort,
     };
-    use crate::application::sources::SourceKind;
+    use crate::application::ports::SnapshotLocation as Snapshot;
     use crate::commands::inputs::adoption::AdoptionInput;
-    use crate::commands::shared::scope::ScopeArgs;
-    use crate::infrastructure::cache::Snapshot;
+    use crate::commands::inputs::scope::ScopeArgs;
+    use crate::domain::source::Source;
     use cli_core::{CommandContext, OutputFormat, PlannedCommand, Services};
     use std::sync::Arc;
 
@@ -254,13 +236,33 @@ mod tests {
         }
     }
     impl WorkspacePort for FakeWorkspace {
+        fn label_codec(&self) -> &dyn crate::application::label_composition::LabelCodec {
+            &crate::infrastructure::documents::labels::YamlLabels
+        }
+
+        fn render_manifest(
+            &self,
+            draft: &crate::application::adoption::ManifestDraft,
+        ) -> Result<String, crate::Error> {
+            crate::infrastructure::documents::manifest::render_draft(draft)
+        }
+
+        fn read_existing_label_bytes(&self, root: &std::path::Path) -> Option<Vec<u8>> {
+            std::fs::read(root.join(".github/labels.yml")).ok()
+        }
+
         fn load_existing(&self, root: &std::path::Path) -> Result<ExistingState, crate::Error> {
             Ok(ExistingState {
-                legacy_config: ailura_standard::config::Config::load(root)?,
+                legacy_adoption: crate::domain::adoption::AdoptionManifest::from_config(
+                    &crate::infrastructure::migration::legacy_config::Config::load(root)?,
+                    "",
+                ),
+                legacy_repo: None,
                 legacy_existed: false,
                 loaded_manifest: None,
-                loaded_overrides: ailura_standard::overrides::load(root)?,
+                loaded_overrides: crate::infrastructure::documents::overrides::load(root)?.config,
                 existing_labels: None,
+                migrate_legacy_overrides: false,
             })
         }
         fn load_snapshot_content(
@@ -276,15 +278,15 @@ mod tests {
         fn validate_render(
             &self,
             _snapshot: &Snapshot,
-            _adoption: &ailura_standard::adoption::Adoption,
+            _adoption: &crate::domain::adoption::AdoptionManifest,
         ) -> Result<(), crate::Error> {
             Ok(())
         }
         fn render_templates(
             &self,
             _snapshot: &Snapshot,
-            _adoption: &ailura_standard::adoption::Adoption,
-        ) -> Result<Vec<crate::infrastructure::templates::render::Rendered>, crate::Error> {
+            _adoption: &crate::domain::adoption::AdoptionManifest,
+        ) -> Result<Vec<crate::application::materialization::Rendered>, crate::Error> {
             Ok(vec![])
         }
         fn write_file(&self, _path: &std::path::Path, _bytes: &[u8]) -> Result<(), crate::Error> {
@@ -296,24 +298,24 @@ mod tests {
         fn save_legacy_adoption(
             &self,
             _root: &std::path::Path,
-            _adoption: &ailura_standard::adoption::Adoption,
+            _adoption: &crate::domain::adoption::AdoptionManifest,
         ) -> Result<(), crate::Error> {
             Ok(())
         }
         fn plan_materialization(
             &self,
             snapshot: &Snapshot,
-            _rendered: Vec<crate::infrastructure::templates::render::Rendered>,
+            _rendered: Vec<crate::application::materialization::Rendered>,
             target: &std::path::Path,
-        ) -> Result<crate::infrastructure::workspace::filesystem::Plan, crate::Error> {
+        ) -> Result<crate::application::materialization::Plan, crate::Error> {
             crate::infrastructure::workspace::filesystem::plan(snapshot, vec![], target)
         }
         fn apply_materialization(
             &self,
-            plan: crate::infrastructure::workspace::filesystem::Plan,
+            plan: crate::application::materialization::Plan,
             overwrite: bool,
             dry_run: bool,
-        ) -> Result<crate::infrastructure::workspace::filesystem::Report, crate::Error> {
+        ) -> Result<crate::application::materialization::Report, crate::Error> {
             *self.apply_calls.lock().unwrap() += 1;
             let mut sink = Vec::new();
             crate::infrastructure::workspace::filesystem::apply(plan, overwrite, dry_run, &mut sink)
@@ -326,7 +328,7 @@ mod tests {
         fn resolve(
             &self,
             _repo: &str,
-            _source: &SourceKind,
+            _source: &Source,
             _dry_run: bool,
         ) -> Result<(Snapshot, String, String), crate::Error> {
             Ok((

@@ -1,29 +1,17 @@
+use crate::domain::source::Source;
 use std::path::PathBuf;
 
+use crate::application::ports::SnapshotLocation;
 use crate::application::ports::{
     CacheStore, RepositoryCache, SourceError, SourceProvider, SourceResult,
 };
-use crate::infrastructure::cache::{Snapshot, Store};
 
 /// The reference a source names.
-pub fn reference(provider: &dyn SourceProvider, source: &SourceKind) -> SourceResult<String> {
+pub fn reference(provider: &dyn SourceProvider, source: &Source) -> SourceResult<String> {
     match source {
-        SourceKind::Branch => Ok("HEAD".to_string()),
-        SourceKind::Rev(reference) => resolve_version_selector(provider, reference),
-        SourceKind::LatestRelease => provider.latest_release(),
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SourceKind {
-    LatestRelease,
-    Branch,
-    Rev(String),
-}
-
-impl SourceKind {
-    pub fn is_mutable(&self) -> bool {
-        matches!(self, Self::Branch)
+        Source::Branch => Ok("HEAD".to_string()),
+        Source::Rev(reference) => resolve_version_selector(provider, reference),
+        Source::LatestRelease => provider.latest_release(),
     }
 }
 
@@ -53,47 +41,14 @@ pub enum CachePolicy {
 
 #[derive(Debug)]
 pub struct Resolved {
-    pub snapshot: Snapshot,
+    pub snapshot: SnapshotLocation,
     pub reference: String,
     pub commit: String,
 }
 
-pub fn resolve(
-    repo: &str,
-    source: &SourceKind,
-    provider: &dyn SourceProvider,
-    store: &Store,
-    cache: CachePolicy,
-) -> SourceResult<Resolved> {
-    let reference = reference(provider, source)?;
-    let repo_store = store.for_repository(repo)?;
-    let disposable;
-    let cache_store: &dyn RepositoryCache = &repo_store;
-    let disposable_store: Option<&dyn RepositoryCache> = match cache {
-        CachePolicy::ReadWrite => None,
-        CachePolicy::ReadOnly => {
-            disposable = Store::disposable_store()?;
-            Some(&disposable)
-        }
-    };
-    let (path, commit) = ensure(
-        provider,
-        cache_store,
-        disposable_store,
-        &reference,
-        source.is_mutable(),
-    )?;
-    Ok(Resolved {
-        snapshot: Snapshot::new(format!("{repo}@{reference}"), path),
-        reference,
-        commit,
-    })
-}
-
-/// Port-based resolve used by migrated commands.
 pub fn resolve_with_ports(
     repo: &str,
-    source: &SourceKind,
+    source: &Source,
     provider: &dyn SourceProvider,
     store: &dyn CacheStore,
     cache: CachePolicy,
@@ -112,7 +67,7 @@ pub fn resolve_with_ports(
         source.is_mutable(),
     )?;
     Ok(Resolved {
-        snapshot: Snapshot::new(format!("{repo}@{reference}"), path),
+        snapshot: SnapshotLocation::new(format!("{repo}@{reference}"), path),
         reference,
         commit,
     })
@@ -157,15 +112,15 @@ fn ensure(
 }
 
 pub fn is_commit(value: &str) -> bool {
-    crate::infrastructure::cache::store::is_commit(value)
+    crate::domain::source::is_commit(value)
 }
 
 pub fn looks_like_constraint(selector: &str) -> bool {
-    ailura_standard::domain::version::looks_like_constraint(selector)
+    crate::domain::version_policy::looks_like_constraint(selector)
 }
 
 pub fn select_matching_version(selector: &str, versions: &[String]) -> Option<String> {
-    ailura_standard::domain::version::select_matching_version(selector, versions)
+    crate::domain::version_policy::select_matching_version(selector, versions)
 }
 
 // --- versions use cases (typed data, no CLI/terminal) ---
@@ -308,6 +263,7 @@ pub fn download_version(
 mod tests {
     use super::*;
     use crate::application::ports::{RepositoryCache, SourceResult};
+    use crate::infrastructure::cache::Store;
     use std::cell::Cell;
     use std::fs;
 
@@ -394,7 +350,7 @@ mod tests {
         let provider = FakeProvider::new("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
         let resolved = resolve_with_ports(
             "acme/repo",
-            &SourceKind::LatestRelease,
+            &Source::LatestRelease,
             &provider,
             &store,
             CachePolicy::ReadOnly,
@@ -412,7 +368,7 @@ mod tests {
         let provider = FakeProvider::new("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
         let _ = resolve_with_ports(
             "acme/repo",
-            &SourceKind::Rev("v1.0.0".into()),
+            &Source::Rev("v1.0.0".into()),
             &provider,
             &store,
             CachePolicy::ReadWrite,
@@ -420,7 +376,7 @@ mod tests {
         .unwrap();
         let _ = resolve_with_ports(
             "acme/repo",
-            &SourceKind::Rev("v1.0.0".into()),
+            &Source::Rev("v1.0.0".into()),
             &provider,
             &store,
             CachePolicy::ReadWrite,
@@ -436,7 +392,7 @@ mod tests {
         let provider = FakeProvider::new("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
         let _ = resolve_with_ports(
             "acme/repo",
-            &SourceKind::Rev("v1.0.0".into()),
+            &Source::Rev("v1.0.0".into()),
             &provider,
             &store,
             CachePolicy::ReadWrite,
@@ -459,7 +415,7 @@ mod tests {
         }
         let resolved = resolve_with_ports(
             "acme/repo",
-            &SourceKind::Rev("v1.0.0".into()),
+            &Source::Rev("v1.0.0".into()),
             &Offline,
             &store,
             CachePolicy::ReadWrite,

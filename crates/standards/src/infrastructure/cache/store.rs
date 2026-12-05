@@ -1,3 +1,4 @@
+use crate::domain::source::is_commit;
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -5,18 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::archive;
 
-#[derive(Debug, thiserror::Error)]
-pub enum CacheError {
-    #[error("invalid repository '{value}': expected owner/name")]
-    InvalidRepository { value: String },
-    #[error("invalid reference '{value}'")]
-    InvalidReference { value: String },
-    #[error("invalid commit id '{value}'")]
-    InvalidCommit { value: String },
-    #[error("{0}")]
-    Io(#[from] io::Error),
-}
-
+pub use crate::application::ports::CacheError;
 /// Local store of materialized standard versions.
 #[derive(Debug, Clone)]
 pub struct Store {
@@ -232,13 +222,6 @@ impl RepositoryStore {
         let _ = fs::remove_dir_all(staging);
         result.map_err(CacheError::from)
     }
-}
-
-pub fn is_commit(value: &str) -> bool {
-    value.len() == 40
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 pub fn repository_parts(repo: &str) -> Result<(&str, &str), CacheError> {

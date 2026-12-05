@@ -1,8 +1,8 @@
+mod adoption;
 pub mod init;
 pub mod inputs;
 pub mod list;
 pub mod lock;
-pub mod shared;
 pub mod show;
 pub mod sync;
 pub mod update;

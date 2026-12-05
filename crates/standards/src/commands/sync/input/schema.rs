@@ -103,9 +103,9 @@ pub fn augment_args(mut cmd: clap::Command) -> clap::Command {
                 cmd = cmd.arg(
                     clap::Arg::new("target")
                         .long("target")
-                        .value_parser(
-                            clap::builder::EnumValueParser::<crate::cli::SyncTarget>::new(),
-                        )
+                        .value_parser(clap::builder::EnumValueParser::<
+                            crate::commands::sync::input::request::SyncTarget,
+                        >::new())
                         .value_name("current|named")
                         .requires("repo")
                         .help(f.description),
@@ -127,8 +127,8 @@ pub fn augment_args(mut cmd: clap::Command) -> clap::Command {
 
 pub fn from_arg_matches(
     matches: &clap::ArgMatches,
-) -> clap::error::Result<crate::cli::SyncRequest> {
-    Ok(crate::cli::SyncRequest {
+) -> clap::error::Result<crate::commands::sync::input::request::SyncRequest> {
+    Ok(crate::commands::sync::input::request::SyncRequest {
         repo: matches.get_one::<String>("repo").cloned(),
         dry_run: matches.get_flag("dry_run"),
         all: matches.get_flag("all"),
@@ -141,7 +141,9 @@ pub fn from_arg_matches(
             .unwrap_or_default(),
         non_interactive: matches.get_flag("non_interactive"),
         interactive: matches.get_flag("interactive"),
-        target: matches.get_one::<crate::cli::SyncTarget>("target").copied(),
+        target: matches
+            .get_one::<crate::commands::sync::input::request::SyncTarget>("target")
+            .copied(),
         verbose: matches.get_flag("verbose"),
     })
 }

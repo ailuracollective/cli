@@ -5,5 +5,6 @@ pub mod gateway;
 pub mod git;
 pub mod github;
 pub mod migration;
+pub(crate) mod sync_gateway;
 pub mod templates;
 pub mod workspace;

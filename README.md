@@ -2,35 +2,42 @@
 
 Workspace for the `ailura` CLI (`ailura` / `alu` binaries).
 
-## Crates
+## Workspace
 
-- `crates/cli` — binary entry points (`ailura`, `alu`).
-- `crates/core` — shared CLI core (`cli_core`).
-- `crates/standards` — the `standards` command group.
+- `crates/cli`: composition and the equivalent `ailura` and `alu` binaries.
+- `crates/cli-core`: shared, typed command runtime; no workspace dependencies.
+- `crates/standards`: Standards command adapters, use cases, domain, and infrastructure.
 
-## Build
+Standards is enabled by default. With `--no-default-features`, both binaries
+retain the root `version` command without installing the Standards group.
+See [the architecture](docs/architecture/README.md) and the
+[migration record](docs/architecture/migration.md).
+
+## Build and test
 
 ```bash
-cargo build
-cargo test
-cargo clippy
-cargo fmt --check
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo test --locked --workspace --all-features
+cargo test --locked -p cli --no-default-features
 ```
 
-## Git Hooks
+## Git hooks
 
-Git hooks are managed by `husky-rs` through the dedicated `tools` crate. The
-`pre-commit` hook uses `rustfmt` to check only added or modified Rust files
-as staged in Git. It does not format files, stage changes, or run the workspace
-tests. CI still runs workspace formatting, Clippy, and tests. Install the
-formatter with `rustup component add rustfmt` if it is not already available.
-Hooks are installed automatically when `cargo test` builds the tools crate's
-development dependencies.
+`crates/tools` is an independent development package, excluded from the
+application workspace. On a fresh clone, use the following command to install
+the hooks via `husky-rs` and run their tests. When using a custom
+`CARGO_TARGET_DIR`, keep it inside the clone for automatic hook installation:
 
-The `commit-msg` hook runs the `commitlint-hook` binary in the `tools` crate,
-which uses `commitlint-rs` to check Conventional Commit types against
-`.commitlintrc.yml`. Cargo builds only that tool package on first use; no
-global installation or dependency in the CLI crate is required.
+```bash
+rustup component add rustfmt
+cargo test --locked --manifest-path crates/tools/Cargo.toml
+```
+
+The pre-commit hook checks only staged Rust file contents, without rewriting
+or staging files. The commit-msg hook uses `commitlint-rs` and
+`.commitlintrc.yml`. Both hooks use the tools manifest directly, and CI
+runs the hook package separately from the application workspace.
 
 ## Standards CLI
 

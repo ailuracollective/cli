@@ -1,13 +1,9 @@
 use crate::Error;
+use crate::domain::adoption::{AdoptionManifest as Adoption, CodeownersDecision as CodeownersMode};
+use crate::domain::catalog::{ARTIFACTS, CODEOWNERS, Handling, installed};
 use crate::infrastructure::cache::Snapshot;
-use ailura_standard::adoption::{Adoption, CodeownersMode};
-use ailura_standard::catalog::{ARTIFACTS, CODEOWNERS, Handling, installed};
 
-/// One file this run would produce, before any comparison with the target.
-pub struct Rendered {
-    pub path: String,
-    pub bytes: Vec<u8>,
-}
+use crate::application::materialization::Rendered;
 
 pub fn validate(snapshot: &Snapshot, adoption: &Adoption) -> Result<(), Error> {
     for artifact in ARTIFACTS {

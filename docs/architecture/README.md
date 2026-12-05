@@ -1,18 +1,17 @@
 # Ailura CLI architecture
 
 This document is the normative architecture and migration contract for the
-`ailuracollective/cli` workspace (issue #5, task #20). It defines the target
-boundaries that #21-#25 implement. Moving files without enforcing these
+`ailuracollective/cli` workspace (issue #5, task #20). It defines the implemented boundaries of #21–#25. Moving files without enforcing these
 boundaries does not complete the architecture.
 
 ## Status and scope
 
-- Status: normative target contract. Production code does not match this layout
-  yet; `docs/architecture/migration.md` maps the current tree to this target.
+- The workspace has one typed dispatch path. See the migration record for removed internals.
 - Workspace members (exactly three): `cli`, `cli-core`, `standards`.
 - Internal breaking changes are permitted in alpha. Public CLI behavior and
   persisted data are preserved unless a separate reviewed issue says otherwise.
-- No new crates, no DI container, no speculative abstraction, no mandatory
+- The standalone Git hook package is not a workspace member and is not an application dependency.
+- No new application crates, no DI container, no speculative abstraction, no mandatory
   async, no CQRS, no dynamic plugins.
 
 ## Crate and layer graph
@@ -106,14 +105,14 @@ crates/
     src/
       commands/            # thin Clap/Core adapters; no business rules
       application/         # use cases + outbound ports
-        adoption/
+        adoption.rs
         locking.rs
         synchronization.rs
         inspection.rs
         sources.rs
-        ports/
+        ports.rs
       domain/              # deterministic types, invariants, plans, policies
-        adoption/
+        adoption.rs
         manifest/
         artifacts/
         labels/
@@ -154,72 +153,13 @@ directions above are mandatory.
 | Standards infrastructure | `standards::infrastructure` | GitHub transport, git origin discovery, workspace/filesystem, cache/store, document codecs, template rendering, legacy migration | command routing, prompt decisions, domain policy choices |
 | Standards bootstrap | `standards::bootstrap` | concrete adapter selection and command registration wiring for CLI feature | business rules, CLI framework internals |
 
-## Allowed and forbidden dependencies
+## Composition entry points
 
-Allowed examples:
-
-```rust
-// crates/cli/src/bootstrap.rs
-use ailura_core::registry::Registry;
-use standards::bootstrap;
-
-pub fn registry() -> Result<Registry, ailura_core::error::CoreError> {
-    let mut registry = Registry::new("ailura", env!("CARGO_PKG_VERSION"), "Ailura command line interface.");
-    bootstrap::register(&mut registry)?; // feature-gated
-    Ok(registry)
-}
-```
-
-```rust
-// crates/standards/src/commands/sync.rs (thin adapter)
-use ailura_core::command::{CommandContext, CommandResult};
-use crate::application::synchronization::{SyncLabels, SyncRequest};
-
-pub fn run(request: SyncRequest, ctx: &mut CommandContext<'_>) -> CommandResult<SyncReport> {
-    let use_case = SyncLabels::new(ctx.services()?);
-    use_case.execute(request)
-}
-```
-
-```rust
-// crates/standards/src/application/synchronization.rs
-use crate::application::ports::{LabelRemote, LocalWorkspace};
-use crate::domain::labels::{LabelSet, SyncPlan};
-
-pub struct SyncLabels<R: LabelRemote, W: LocalWorkspace> {
-    remote: R,
-    workspace: W,
-}
-```
-
-```rust
-// crates/standards/src/infrastructure/github/labels.rs
-use crate::application::ports::LabelRemote;
-use crate::domain::labels::{Label, LabelName};
-
-pub struct GitHubLabelRemote { /* client, repo, runtime */ }
-impl LabelRemote for GitHubLabelRemote { /* ... */ }
-```
-
-Forbidden examples:
-
-```rust
-// FORBIDDEN: cli-core depending on standards or Ailura-specific concepts.
-use standards::standard::labels::Label; // cli-core must not know this
-
-// FORBIDDEN: domain importing infrastructure or CLI.
-use reqwest::Client;                  // no network in domain
-use crate::infrastructure::github::GitHub;
-use ailura_core::output::OutputFormat;
-
-// FORBIDDEN: application importing concrete infrastructure or command layer.
-use crate::infrastructure::cache::Store;
-use crate::commands::sync::SyncRequestCli;
-
-// FORBIDDEN: command adapter owning business rules or remote IO.
-let client = reqwest::Client::new();
-if labels.len() > threshold { /* policy belongs in domain/application */ }
-```
+`cli::bootstrap::registry` registers the typed `version` command and calls
+`standards::register` when the feature is enabled.
+`standards::bootstrap` constructs infrastructure adapters and injects them at
+registration. Standards use cases depend on their own ports; parsing the CLI
+and producing terminal diagnostics stay at the command edge.
 
 ## Ownership examples (normative)
 
@@ -354,7 +294,7 @@ impl SnapshotStore for CachedGitHubSnapshots { /* resolve + reuse/fetch */ }
 
 - `cli` owns the application/package version (`env!("CARGO_PKG_VERSION")`) and
   passes it to `cli-core` registry/metadata.
-- `cli-core` owns rendering the root `version` command output contract.
+- `cli` owns the typed root `version` command and its output. Core only supplies generic command rendering.
 - `standards` owns standard/source versions (`manifest.source.version`,
   lockfile revision/version, remote release tags). It must not read the CLI
   package version for domain decisions.
@@ -545,27 +485,6 @@ alone does not prove architectural conformance.
 - JSON output is structured and stable; raw `show` remains compatible.
 - Safety policies remain: no implicit prompts in JSON/non-TTY, no mutation on
   dry-run, confirmation before mutation, deletion threshold/force rules.
-
-## Conflicts / review notes
-
-- #5 still contains a pre-#20 illustrative layout (`commands/`, `core/`,
-  `modules/`, `registry/`, `services/`). This document supersedes that layout
-  with the #20-required `crates/cli`, `crates/cli-core`, `crates/standards`
-  structure while preserving #5 behavior contracts.
-- #11/#12 mention "business logic in crates/standards/src/standard; command
-  modules become adapters". That is compatible with #20 when read as a staged
-  step: final owner is `standards::application`/`standards::domain`; command
-  modules under `standards::commands` are adapters.
-- #13 currently says "Core does not import functional modules" and checks old
-  paths. It must be updated during execution to enforce this contract (three
-  crates only, no `crates/versioning`, no Core->Standards dependency, new module
-  boundaries).
-- Current code has `core` as a package/lib name (`ailura_core`) and a `version`
-  module inside standards; the migration keeps the application-version concept in
-  `cli`/`cli-core` and renames standards versioning concerns to
-  `source`/snapshot/cache infrastructure to avoid ambiguity.
-- Final state has no `crates/versioning` crate and no `crates/core` package name;
-  both are removed/migrated by #21/#23/#25.
 
 ## References
 

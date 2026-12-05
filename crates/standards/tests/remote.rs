@@ -56,17 +56,14 @@ fn the_default_version_is_the_latest_release() {
     let scope = parse_scope(&[]);
     assert_eq!(
         scope.source(),
-        ailura_standard::domain::source::Source::LatestRelease
+        standards::domain::source::Source::LatestRelease
     );
 }
 
 #[test]
 fn the_branch_can_be_read_instead() {
     let scope = parse_scope(&["--branch"]);
-    assert_eq!(
-        scope.source(),
-        ailura_standard::domain::source::Source::Branch
-    );
+    assert_eq!(scope.source(), standards::domain::source::Source::Branch);
 }
 
 #[test]
@@ -74,7 +71,7 @@ fn an_explicit_reference_can_be_read() {
     let scope = parse_scope(&["--rev", "v0.4.0"]);
     assert_eq!(
         scope.source(),
-        ailura_standard::domain::source::Source::Rev("v0.4.0".to_string())
+        standards::domain::source::Source::Rev("v0.4.0".to_string())
     );
 }
 

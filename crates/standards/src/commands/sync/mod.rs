@@ -9,36 +9,23 @@ use cli_core::{
 use serde::Serialize;
 
 use crate::Error;
+
 use crate::application::synchronization::{
     self, PrepareSyncInput, SyncPlan, SyncRemotePort, SyncWorkspacePort, TargetDecision, TargetRepo,
 };
-use crate::commands::shared::scope::RefArgs;
-use crate::standard::labels::{self, DeleteReport, Label, SyncAction, SyncReport};
+use crate::commands::inputs::scope::RefArgs;
 
-pub mod action;
-pub(crate) mod ext;
 pub(crate) mod input;
+pub mod plan_display;
 mod report;
+pub(crate) mod target;
 
 pub struct Sync {
     workspace: Arc<dyn SyncWorkspacePort>,
     remote: Arc<dyn SyncRemotePort>,
 }
 
-impl Default for Sync {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl Sync {
-    pub fn new() -> Self {
-        Self {
-            workspace: Arc::new(FsSyncWorkspace),
-            remote: Arc::new(GhSyncRemote),
-        }
-    }
-
     pub fn with_ports(
         workspace: Arc<dyn SyncWorkspacePort>,
         remote: Arc<dyn SyncRemotePort>,
@@ -47,46 +34,12 @@ impl Sync {
     }
 }
 
-pub struct FsSyncWorkspace;
-impl SyncWorkspacePort for FsSyncWorkspace {
-    fn read_labels_file(&self, path: &std::path::Path) -> Result<String, Error> {
-        std::fs::read_to_string(path).map_err(|err| {
-            if err.kind() == std::io::ErrorKind::NotFound {
-                Error::LabelManifest {
-                    reason: format!(
-                        "{} not found; run `standards init` or `standards update` first",
-                        path.display()
-                    ),
-                }
-            } else {
-                Error::Io(err)
-            }
-        })
-    }
-    fn current_target_repo(&self) -> Option<String> {
-        ext::target::current_target_repo()
-    }
-}
-
-pub struct GhSyncRemote;
-impl SyncRemotePort for GhSyncRemote {
-    fn list(&self, repo: &str) -> Result<Vec<String>, Error> {
-        crate::infrastructure::github::labels::list_remote_labels(repo).map_err(Into::into)
-    }
-    fn sync(&self, repo: &str, labels: &[Label], remote: &[String]) -> SyncReport {
-        crate::infrastructure::github::labels::sync(repo, labels, remote)
-    }
-    fn delete_planned(&self, repo: &str, planned: &[String]) -> DeleteReport {
-        crate::infrastructure::github::labels::delete_planned(repo, planned)
-    }
-}
-
 #[derive(clap::Args)]
 pub struct SyncArgs {
     #[command(flatten)]
     pub refs: RefArgs,
     #[command(flatten)]
-    pub request: crate::SyncRequest,
+    pub request: crate::commands::sync::input::request::SyncRequest,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -200,13 +153,13 @@ impl PlannedCommand for Sync {
             .request
             .repo
             .as_deref()
-            .map(ext::target::parse_target_repo)
+            .map(target::parse_target_repo)
             .transpose()
             .map_err(|e| e.to_command_error())?;
 
         let target = match synchronization::resolve_target(
             named.clone(),
-            input.request.target,
+            input.request.target.map(target_choice),
             current.clone(),
         ) {
             TargetDecision::Use(t) => t,
@@ -272,14 +225,8 @@ impl PlannedCommand for Sync {
             }
         };
 
-        if !interactive && matches!(mode, cli_core::InteractionMode::Interactive) {
-            // unreachable
-        }
-
         let prepare = PrepareSyncInput {
             labels_path: PathBuf::from(".github/labels.yml"),
-            named_repo: input.request.repo.clone(),
-            target_choice: input.request.target,
             all: input.request.all,
             delete_unmanaged: input.request.delete_unmanaged,
             dry_run: input.request.dry_run,
@@ -330,30 +277,15 @@ impl PlannedCommand for Sync {
                 );
             }
         }
-        let creates = plan
-            .selected
-            .iter()
-            .filter(|label| {
-                !plan
-                    .remote
-                    .iter()
-                    .any(|name| labels::same_name(name, &label.name))
-            })
-            .count();
-        let updates = plan.selected.len() - creates;
-        let delete_count = if plan.delete_unmanaged {
-            plan.deletions.planned.len()
-        } else {
-            0
-        };
+        let counts = synchronization::simulate(plan);
         Ok(SyncSimulation {
             command: "sync",
             repository: plan.repo.clone(),
             dry_run: true,
-            selected: plan.selected.len(),
-            create: creates,
-            update: updates,
-            delete: delete_count,
+            selected: counts.selected,
+            create: counts.create,
+            update: counts.update,
+            delete: counts.delete,
             failed: 0,
         })
     }
@@ -363,45 +295,33 @@ impl PlannedCommand for Sync {
             print_plan(ctx.stderr, &plan, false).map_err(|e| e.to_command_error())?;
         }
 
-        let synced = self.remote.sync(&plan.repo, &plan.selected, &plan.remote);
-        if ctx.format != OutputFormat::Json {
-            report::print_sync_details(ctx.stderr, &synced, plan.verbose)
-                .map_err(|e| e.to_command_error())?;
-        }
-
-        let deleted = if plan.delete_unmanaged
-            && !plan.deletions.planned.is_empty()
-            && !synced.systemic_failure()
-        {
-            let report = self
-                .remote
-                .delete_planned(&plan.repo, &plan.deletions.planned);
+        let result = synchronization::apply(self.remote.as_ref(), &plan, |event| {
             if ctx.format != OutputFormat::Json {
-                report::print_delete_details(ctx.stderr, &report, plan.verbose)
-                    .map_err(|e| e.to_command_error())?;
+                match event {
+                    synchronization::SyncEvent::Synced(report) => {
+                        report::print_sync_details(ctx.stderr, report, plan.verbose)?
+                    }
+                    synchronization::SyncEvent::Deleted(report) => {
+                        report::print_delete_details(ctx.stderr, report, plan.verbose)?
+                    }
+                    synchronization::SyncEvent::DeletionSkipped => {
+                        let _ =
+                            writeln!(ctx.stdout, "deletion skipped after systemic sync failure");
+                    }
+                }
             }
-            report
-        } else {
-            if plan.delete_unmanaged
-                && synced.systemic_failure()
-                && ctx.format != OutputFormat::Json
-            {
-                let _ = writeln!(ctx.stdout, "deletion skipped after systemic sync failure");
-            }
-            DeleteReport::default()
-        };
-
-        let created = synchronization::count_actions(&synced, SyncAction::Created);
-        let updated = synchronization::count_actions(&synced, SyncAction::Updated);
-        let failed = synced.failed.len() + deleted.failed.len();
+            Ok(())
+        })
+        .map_err(|e| e.to_command_error())?;
+        let failed = result.failed;
         let out = SyncOutput {
             command: "sync",
             repository: plan.repo.clone(),
             dry_run: false,
-            synced: synced.synced.len(),
-            created,
-            updated,
-            deleted: deleted.deleted.len(),
+            synced: result.synced,
+            created: result.created,
+            updated: result.updated,
+            deleted: result.deleted,
             failed,
             cancelled: None,
         };
@@ -410,22 +330,26 @@ impl PlannedCommand for Sync {
             let err = Error::LabelOperationsFailed { count: failed };
             let msg = err.to_string();
             let code = err.to_command_error().code().to_string();
-            if ctx.format == OutputFormat::Json {
-                let doc = serde_json::json!({
-                    "status":"failed",
-                    "report": out,
-                    "error": {"code": code, "message": msg}
-                });
-                let _ = cli_core::output::write_json_line(ctx.stdout, &doc);
-            }
-            return Err(CommandError::new(code, msg, 1).with_reported());
+            let doc = serde_json::json!({
+                "status":"failed",
+                "report": out,
+                "error":{"code":code,"message":msg}
+            });
+            return Err(CommandError::new(code, msg, 1).with_details(doc, Vec::new()));
         }
         Ok(out)
     }
 }
 
+fn target_choice(target: input::request::SyncTarget) -> synchronization::SyncTarget {
+    match target {
+        input::request::SyncTarget::Current => synchronization::SyncTarget::Current,
+        input::request::SyncTarget::Named => synchronization::SyncTarget::Named,
+    }
+}
+
 fn print_plan(stderr: &mut dyn Write, plan: &SyncPlan, dry_run: bool) -> Result<(), Error> {
-    let view = action::plan::PlanView {
+    let view = plan_display::PlanView {
         core: &plan.core,
         local: &plan.local,
         selected: &plan.selected,
@@ -446,12 +370,36 @@ fn print_plan(stderr: &mut dyn Write, plan: &SyncPlan, dry_run: bool) -> Result<
         }
     }
     let mut w = W(stderr);
-    action::plan::print_plan(&mut w, view)
+    plan_display::print_plan(&mut w, view)
+}
+
+impl cli_core::execution::Plan for SyncPlan {
+    fn requires_confirmation(&self) -> bool {
+        self.delete_unmanaged && !self.dry_run && !self.yes && !self.deletions.planned.is_empty()
+    }
+
+    fn protection_error(&self) -> Option<cli_core::CommandError> {
+        if self.delete_unmanaged && !self.dry_run && self.threshold_exceeded && !self.force {
+            Some(cli_core::CommandError::new(
+                "deletion_threshold_exceeded",
+                format!(
+                    "deletion safeguard: {} planned deletion(s) exceed the limit of {} for {} remote label(s); use --force to bypass the deletion threshold (protected labels are never deleted)",
+                    self.deletions.planned.len(),
+                    self.threshold_limit,
+                    self.remote.len()
+                ),
+                1,
+            ))
+        } else {
+            None
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::application::labels::{DeleteReport, Label, SyncAction, SyncReport};
     use crate::application::synchronization::{SyncRemotePort, SyncWorkspacePort};
     use cli_core::{CommandContext, OutputFormat, PlannedOutcome, Services, run_planned};
     use std::sync::Mutex;
@@ -461,8 +409,10 @@ mod tests {
         current: Option<String>,
     }
     impl SyncWorkspacePort for FakeWorkspace {
-        fn read_labels_file(&self, _path: &std::path::Path) -> Result<String, Error> {
-            Ok(self.labels.clone())
+        fn load_labels(&self, _path: &std::path::Path) -> Result<Vec<Label>, Error> {
+            Ok(crate::infrastructure::documents::labels::parse_manifest(
+                &self.labels,
+            )?)
         }
         fn current_target_repo(&self) -> Option<String> {
             self.current.clone()
@@ -486,15 +436,17 @@ mod tests {
             *self.sync_calls.lock().unwrap() += 1;
             let mut report = SyncReport::default();
             if self.fail_sync_systemic {
-                report.failed.push(crate::standard::labels::LabelFailure {
-                    name: "x".into(),
-                    reason: "auth".into(),
-                    systemic: true,
-                });
+                report
+                    .failed
+                    .push(crate::application::labels::LabelFailure {
+                        name: "x".into(),
+                        reason: "auth".into(),
+                        systemic: true,
+                    });
                 return report;
             }
             for l in labels {
-                report.synced.push(crate::standard::labels::SyncedLabel {
+                report.synced.push(crate::application::labels::SyncedLabel {
                     name: l.name.clone(),
                     action: SyncAction::Created,
                 });
@@ -563,7 +515,7 @@ mod tests {
                 branch: false,
                 rev: None,
             },
-            request: crate::SyncRequest {
+            request: crate::commands::sync::input::request::SyncRequest {
                 repo: Some("acme/repo".into()),
                 dry_run: false,
                 all: false,

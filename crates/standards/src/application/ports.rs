@@ -1,6 +1,16 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use crate::infrastructure::cache::CacheError;
+#[derive(Debug, thiserror::Error)]
+pub enum CacheError {
+    #[error("invalid repository '{value}': expected owner/name")]
+    InvalidRepository { value: String },
+    #[error("invalid reference '{value}'")]
+    InvalidReference { value: String },
+    #[error("invalid commit id '{value}'")]
+    InvalidCommit { value: String },
+    #[error("{0}")]
+    Io(#[from] std::io::Error),
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum SourceError {
@@ -72,6 +82,29 @@ pub struct SnapshotEntry {
 
 /// Opens source provider and cache store for a repository.
 pub trait SourcesGateway: Send + Sync {
+    fn snapshot_reader(&self, snapshot: &SnapshotLocation) -> Box<dyn SnapshotReader>;
     fn source_provider(&self, repo: &str) -> SourceResult<Box<dyn SourceProvider>>;
     fn cache_store(&self) -> SourceResult<Box<dyn CacheStore>>;
+}
+
+// Immutable snapshot location. Only infrastructure opens or reads it.
+#[derive(Debug, Clone)]
+pub struct SnapshotLocation {
+    origin: String,
+    root: PathBuf,
+}
+
+impl SnapshotLocation {
+    pub fn new(origin: impl Into<String>, root: PathBuf) -> Self {
+        Self {
+            origin: origin.into(),
+            root,
+        }
+    }
+    pub fn origin(&self) -> &str {
+        &self.origin
+    }
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
 }

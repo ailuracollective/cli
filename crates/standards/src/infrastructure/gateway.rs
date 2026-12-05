@@ -7,6 +7,16 @@ use crate::infrastructure::github::sources::{GitHubSource, ReqwestRunner};
 pub struct DefaultGateway;
 
 impl SourcesGateway for DefaultGateway {
+    fn snapshot_reader(
+        &self,
+        handle: &crate::application::ports::SnapshotLocation,
+    ) -> Box<dyn crate::application::ports::SnapshotReader> {
+        Box::new(crate::infrastructure::cache::Snapshot::new(
+            handle.origin(),
+            handle.root().to_path_buf(),
+        ))
+    }
+
     fn source_provider(&self, repo: &str) -> SourceResult<Box<dyn SourceProvider>> {
         Ok(Box::new(GitHubSource::<ReqwestRunner>::new(repo)?))
     }

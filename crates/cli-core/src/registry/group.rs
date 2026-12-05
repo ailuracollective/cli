@@ -152,14 +152,7 @@ fn render_applied_with_handoff_error<T: RenderOutput>(
                     "message": handoff_error.message_text(),
                 }
             });
-            crate::output::write_json_line(ctx.stdout, &doc)
-                .map_err(|e| CommandError::runtime("io_error", e.to_string()))?;
-            Err(CommandError::new(
-                handoff_error.code().to_string(),
-                handoff_error.message_text().to_string(),
-                handoff_error.exit_code(),
-            )
-            .with_reported())
+            Err(handoff_error.clone().with_details(doc, Vec::new()))
         }
         OutputFormat::Human | OutputFormat::Raw => {
             // Preserve actual applied state on stdout, then surface handoff failure.
@@ -217,25 +210,6 @@ impl Group {
         record_name(&mut self.names, &meta);
         self.commands
             .push(Box::new(TypedPlannedCommand { command }));
-        Ok(self)
-    }
-
-    /// Registers a pre-built adapted clap command (transitional composition).
-    pub fn register_raw(
-        &mut self,
-        metadata: CommandMetadata,
-        command: clap::Command,
-        supported_formats: &'static [OutputFormat],
-        handler: fn(&ArgMatches, &mut CommandContext<'_>) -> CommandResult<()>,
-    ) -> Result<&mut Self, RegistrationError> {
-        validate_name(&self.names, &metadata)?;
-        record_name(&mut self.names, &metadata);
-        self.commands.push(Box::new(RawCommand {
-            metadata,
-            command,
-            supported_formats,
-            handler,
-        }));
         Ok(self)
     }
 
@@ -300,40 +274,6 @@ impl Group {
             return &[OutputFormat::Human, OutputFormat::Json];
         };
         command.supported_formats_for(submatches)
-    }
-}
-
-struct RawCommand {
-    metadata: CommandMetadata,
-    command: clap::Command,
-    supported_formats: &'static [OutputFormat],
-    handler: fn(&ArgMatches, &mut CommandContext<'_>) -> CommandResult<()>,
-}
-
-impl Registered for RawCommand {
-    fn metadata(&self) -> CommandMetadata {
-        self.metadata
-    }
-
-    fn clap_command(&self) -> clap::Command {
-        let mut cmd = self
-            .command
-            .clone()
-            .name(self.metadata.name)
-            .about(self.metadata.about)
-            .disable_help_subcommand(true);
-        if !self.metadata.aliases.is_empty() {
-            cmd = cmd.visible_aliases(self.metadata.aliases);
-        }
-        cmd
-    }
-
-    fn execute(&self, matches: &ArgMatches, ctx: &mut CommandContext<'_>) -> CommandResult<()> {
-        (self.handler)(matches, ctx)
-    }
-
-    fn supported_formats_for(&self, _matches: &ArgMatches) -> &'static [OutputFormat] {
-        self.supported_formats
     }
 }
 

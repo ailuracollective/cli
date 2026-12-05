@@ -1,25 +1,10 @@
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::Error;
-use crate::infrastructure::cache::Snapshot;
-use ailura_standard::domain::artifacts::{ArtifactChangeset, ChangeKind};
-
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct Report {
-    pub created: usize,
-    pub updated: usize,
-    pub unchanged: usize,
-    pub conflicts: Vec<String>,
-    pub applied: Vec<String>,
-}
-
-impl Report {
-    pub fn is_clean(&self) -> bool {
-        self.conflicts.is_empty()
-    }
-}
+use crate::application::ports::SnapshotLocation as Snapshot;
+use crate::domain::artifacts::{ArtifactChangeset, ChangeKind};
 
 enum Action {
     Create,
@@ -29,69 +14,7 @@ enum Action {
     Skip,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum State {
-    Missing,
-    Same,
-    Differs,
-}
-
-struct Planned {
-    path: String,
-    bytes: Vec<u8>,
-    state: State,
-}
-
-/// What a run would produce, and how each file compares with the target.
-pub struct Plan {
-    origin: String,
-    target: PathBuf,
-    entries: Vec<Planned>,
-}
-
-impl Plan {
-    pub fn conflicts(&self) -> Vec<&str> {
-        self.entries
-            .iter()
-            .filter(|entry| entry.state == State::Differs)
-            .map(|entry| entry.path.as_str())
-            .collect()
-    }
-
-    pub fn counts(&self) -> (usize, usize, usize) {
-        let mut created = 0usize;
-        let mut updated = 0usize;
-        let mut unchanged = 0usize;
-        for entry in &self.entries {
-            match entry.state {
-                State::Missing => created += 1,
-                State::Differs => updated += 1,
-                State::Same => unchanged += 1,
-            }
-        }
-        (created, updated, unchanged)
-    }
-
-    pub fn inject(&mut self, path: String, bytes: Vec<u8>) {
-        let existing = fs::read(self.target.join(&path)).ok();
-        let change = ArtifactChangeset::compare(&path, &bytes, existing.as_deref(), false);
-        let state = match change.kind {
-            ChangeKind::Create => State::Missing,
-            ChangeKind::Update => State::Differs,
-            ChangeKind::Unchanged => State::Same,
-            ChangeKind::Conflict => State::Differs,
-        };
-        if let Some(entry) = self.entries.iter_mut().find(|e| e.path == path) {
-            entry.bytes = bytes;
-            entry.state = state;
-        } else {
-            self.entries.push(Planned { path, bytes, state });
-            self.entries.sort_by(|l, r| l.path.cmp(&r.path));
-        }
-    }
-}
-
-pub use crate::infrastructure::templates::render::Rendered;
+use crate::application::materialization::{Plan, Planned, Rendered, Report, State};
 
 /// Builds the plan without touching the target.
 pub fn plan(snapshot: &Snapshot, rendered: Vec<Rendered>, target: &Path) -> Result<Plan, Error> {
