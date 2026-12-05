@@ -254,7 +254,7 @@ pub fn run(group: Standards, stdout: &mut impl Write, stderr: &mut impl Write) -
     }
 }
 
-pub fn execute(group: &Standards, ctx: &mut RunContext<'_>) -> Result<(), Error> {
+pub fn execute(group: &Standards, _ctx: &mut RunContext<'_>) -> Result<(), Error> {
     match &group.command {
         Command::List
         | Command::Show { .. }

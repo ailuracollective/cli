@@ -28,7 +28,7 @@ pub trait SyncRemotePort: Send + Sync {
 
 /// Local workspace port for sync.
 pub trait SyncWorkspacePort: Send + Sync {
-    fn read_labels_file(&self, path: &PathBuf) -> Result<String, Error>;
+    fn read_labels_file(&self, path: &std::path::Path) -> Result<String, Error>;
     fn current_target_repo(&self) -> Option<String>;
 }
 

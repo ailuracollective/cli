@@ -13,7 +13,7 @@ use crate::application::synchronization::{
     self, PrepareSyncInput, SyncPlan, SyncRemotePort, SyncWorkspacePort, TargetDecision, TargetRepo,
 };
 use crate::commands::shared::scope::RefArgs;
-use crate::standard::labels::{self, DeleteReport, Label, LocalConfig, SyncAction, SyncReport};
+use crate::standard::labels::{self, DeleteReport, Label, SyncAction, SyncReport};
 
 pub mod action;
 pub(crate) mod ext;
@@ -49,7 +49,7 @@ impl Sync {
 
 pub struct FsSyncWorkspace;
 impl SyncWorkspacePort for FsSyncWorkspace {
-    fn read_labels_file(&self, path: &PathBuf) -> Result<String, Error> {
+    fn read_labels_file(&self, path: &std::path::Path) -> Result<String, Error> {
         std::fs::read_to_string(path).map_err(|err| {
             if err.kind() == std::io::ErrorKind::NotFound {
                 Error::LabelManifest {
@@ -461,7 +461,7 @@ mod tests {
         current: Option<String>,
     }
     impl SyncWorkspacePort for FakeWorkspace {
-        fn read_labels_file(&self, _path: &PathBuf) -> Result<String, Error> {
+        fn read_labels_file(&self, _path: &std::path::Path) -> Result<String, Error> {
             Ok(self.labels.clone())
         }
         fn current_target_repo(&self) -> Option<String> {

@@ -97,17 +97,9 @@ pub(in crate::commands::sync) fn print_plan(
     Ok(())
 }
 
-pub(in crate::commands::sync) fn select_labels(labels: &[Label], all: bool) -> Vec<Label> {
-    labels
-        .iter()
-        .filter(|label| all || label.is_ailura())
-        .cloned()
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{PlanView, print_plan, select_labels};
+    use super::{PlanView, print_plan};
     use crate::standard::labels::{DeleteReport, Label, LocalConfig};
 
     fn label(name: &str, description: &str) -> Label {
@@ -116,46 +108,6 @@ mod tests {
             color: "0E8A16".to_string(),
             description: description.to_string(),
         }
-    }
-
-    #[test]
-    fn selects_only_ailura_labels_by_default() {
-        let labels = vec![
-            label("type:bug", "[Ailura] Bug."),
-            label("bug", "Legacy bug"),
-            label("ai:trigger", "[Ailura] Trigger."),
-        ];
-
-        let selected = select_labels(&labels, false);
-        let names: Vec<&str> = selected.iter().map(|label| label.name.as_str()).collect();
-
-        assert_eq!(names, vec!["type:bug", "ai:trigger"]);
-    }
-
-    #[test]
-    fn selects_all_labels_when_requested() {
-        let labels = vec![
-            label("type:bug", "[Ailura] Bug."),
-            label("bug", "Legacy bug"),
-        ];
-
-        let selected = select_labels(&labels, true);
-
-        assert_eq!(selected.len(), 2);
-    }
-
-    #[test]
-    fn selects_normalized_extensions_by_default() {
-        let labels = vec![
-            label("type:bug", "[Ailura] Bug."),
-            label("legacy-core", "Core label without a marker"),
-            label("repo:ready", "[Ailura][*] Repository extension."),
-        ];
-
-        let selected = select_labels(&labels, false);
-        let names: Vec<&str> = selected.iter().map(|label| label.name.as_str()).collect();
-
-        assert_eq!(names, vec!["type:bug", "repo:ready"]);
     }
 
     #[test]
