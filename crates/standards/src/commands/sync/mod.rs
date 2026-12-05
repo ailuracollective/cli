@@ -135,6 +135,11 @@ impl PlannedCommand for Sync {
         input: Self::Input,
         ctx: &mut CommandContext<'_>,
     ) -> CommandResult<Self::Plan> {
+        if input.refs.source_repo.is_some() {
+            return Err(CommandError::invalid_usage(
+                "standards sync takes its target as OWNER/NAME; source --repo is not supported",
+            ));
+        }
         if input.refs.branch || input.refs.rev.is_some() {
             return Err(CommandError::invalid_usage(
                 "standards sync uses the repository's final .github/labels.yml only; --branch/--rev are not supported",
@@ -512,6 +517,7 @@ mod tests {
     fn base_args() -> SyncArgs {
         SyncArgs {
             refs: RefArgs {
+                source_repo: None,
                 branch: false,
                 rev: None,
             },

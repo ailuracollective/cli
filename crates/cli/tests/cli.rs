@@ -169,3 +169,126 @@ fn standards_branch_and_rev_conflict() {
         "stderr: {err}"
     );
 }
+
+fn run_binary(binary: &str, args: &[&str]) -> std::process::Output {
+    std::process::Command::new(binary)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("execute compiled binary")
+}
+
+const BINARIES: [&str; 2] = [env!("CARGO_BIN_EXE_ailura"), env!("CARGO_BIN_EXE_alu")];
+
+#[test]
+fn both_installed_entry_points_agree_on_output_streams_and_exit_codes() {
+    for args in [
+        &["v", "-o", "json"][..],
+        &["v", "-o", "human"][..],
+        &["greet", "-o", "json"][..],
+        &["no-such-command"][..],
+        &["--help"][..],
+    ] {
+        let [left, right] = BINARIES.map(|binary| run_binary(binary, args));
+        assert_eq!(left.status, right.status, "{args:?}");
+        let canonicalize = |bytes: &[u8]| {
+            String::from_utf8(bytes.to_vec())
+                .unwrap()
+                .replace("Usage: alu ", "Usage: ailura ")
+        };
+        assert_eq!(
+            canonicalize(&left.stdout),
+            canonicalize(&right.stdout),
+            "{args:?}"
+        );
+        assert_eq!(
+            canonicalize(&left.stderr),
+            canonicalize(&right.stderr),
+            "{args:?}"
+        );
+    }
+
+    for binary in BINARIES {
+        let version = run_binary(binary, &["v", "-o", "json"]);
+        assert_eq!(version.status.code(), Some(0));
+        assert!(version.stderr.is_empty());
+        let value: serde_json::Value = serde_json::from_slice(&version.stdout).unwrap();
+        assert_eq!(value["version"], env!("CARGO_PKG_VERSION"));
+        let removed = run_binary(binary, &["greet", "-o", "json"]);
+        assert_eq!(removed.status.code(), Some(2));
+        assert!(removed.stderr.is_empty());
+        let error: serde_json::Value = serde_json::from_slice(&removed.stdout).unwrap();
+        assert_eq!(error["error"]["code"], "invalid_usage");
+    }
+}
+
+#[test]
+fn both_processes_match_the_standards_feature_and_non_tty_contract() {
+    for binary in BINARIES {
+        let group = run_binary(binary, &["standards", "--help"]);
+        assert_eq!(group.status.success(), cfg!(feature = "standards"));
+        if cfg!(feature = "standards") {
+            for (command, alias) in [
+                ("list", "ls"),
+                ("show", "sh"),
+                ("versions", "v"),
+                ("init", "i"),
+                ("update", "u"),
+                ("lock", "l"),
+                ("sync", "sy"),
+            ] {
+                let canonical = run_binary(binary, &["standards", command, "--help"]);
+                let alias = run_binary(binary, &["s", alias, "--help"]);
+                assert_eq!(canonical.status.code(), Some(0), "{command}");
+                assert_eq!(canonical.stdout, alias.stdout, "{command}");
+                assert!(
+                    canonical.stderr.is_empty() && alias.stderr.is_empty(),
+                    "{command}"
+                );
+            }
+            let explicit = run_binary(
+                binary,
+                &["standards", "init", "--interactive", "-o", "json"],
+            );
+            assert_eq!(explicit.status.code(), Some(2));
+            assert!(explicit.stderr.is_empty());
+            let error: serde_json::Value = serde_json::from_slice(&explicit.stdout).unwrap();
+            assert_eq!(error["error"]["code"], "invalid_usage");
+            assert!(
+                error["error"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("terminal")
+            );
+        }
+    }
+}
+
+#[cfg(feature = "standards")]
+#[test]
+fn documentation_examples_run_as_written_against_both_binaries() {
+    let guide = include_str!("../docs/conformance.md");
+    let examples = guide
+        .split_once("```cli-smoke\n")
+        .unwrap()
+        .1
+        .split_once("\n```")
+        .unwrap()
+        .0;
+    for example in examples.lines() {
+        let mut words = example.split_ascii_whitespace();
+        let command = words.next().expect("documented shell command");
+        assert_eq!(command, "alu");
+        let args: Vec<_> = words.collect();
+        for binary in BINARIES {
+            let output = run_binary(binary, &args);
+            assert_eq!(
+                output.status.code(),
+                Some(0),
+                "{example}: {:?}",
+                output.stderr
+            );
+            assert!(output.stderr.is_empty(), "{example}: {:?}", output.stderr);
+        }
+    }
+}

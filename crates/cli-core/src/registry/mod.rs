@@ -110,6 +110,29 @@ impl Registry {
         I: IntoIterator<Item = T>,
         T: Into<OsString> + Clone,
     {
+        self.run_with_services(
+            args,
+            stdout,
+            stderr,
+            Services {
+                prompter: Some(&crate::adapters::inquire::InquirePrompter),
+                ..Services::default()
+            },
+        )
+    }
+
+    /// Execute the same registry and dispatch path with explicit terminal services.
+    pub fn run_with_services<I, T>(
+        &self,
+        args: I,
+        stdout: &mut dyn Write,
+        stderr: &mut dyn Write,
+        services: Services<'_>,
+    ) -> ExitCode
+    where
+        I: IntoIterator<Item = T>,
+        T: Into<OsString> + Clone,
+    {
         let args: Vec<OsString> = args.into_iter().map(Into::into).collect();
         let requested_format = preparse_output_format(&args).unwrap_or(OutputFormat::Human);
         let mut command = self.clap_command();
@@ -138,7 +161,7 @@ impl Registry {
                         },
                     );
                 }
-                if interactive && !crate::interaction::is_tty() {
+                if interactive && !services.is_tty {
                     let err =
                         CommandError::invalid_usage("--interactive requires a terminal (TTY)");
                     return render_runtime_error(
@@ -159,7 +182,7 @@ impl Registry {
                 } else if non_interactive || matches!(format, OutputFormat::Json) {
                     false
                 } else {
-                    crate::interaction::is_tty()
+                    services.is_tty
                 };
                 let mut ctx = CommandContext {
                     stdout,
@@ -167,9 +190,13 @@ impl Registry {
                     format,
                     verbose,
                     services: Services {
-                        prompter: None,
-                        clipboard: None,
+                        prompter: if effective_tty {
+                            services.prompter
+                        } else {
+                            None
+                        },
                         is_tty: effective_tty,
+                        ..services
                     },
                 };
                 // Validate format support against the selected command path.

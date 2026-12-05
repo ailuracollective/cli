@@ -1,3 +1,5 @@
+#![doc = include_str!("../docs/conformance.md")]
+
 mod bootstrap;
 pub mod commands;
 

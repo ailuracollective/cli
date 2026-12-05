@@ -68,22 +68,12 @@ impl cli_core::output::RenderOutput for inspection::ShowOutput {
             stdout
                 .write_all(bytes)
                 .map_err(cli_core::CommandError::from)?;
-            if !bytes.ends_with(b"\n") {
-                stdout
-                    .write_all(b"\n")
-                    .map_err(cli_core::CommandError::from)?;
-            }
             return Ok(());
         }
         if let Some(content) = &self.content {
             stdout
                 .write_all(content.as_bytes())
                 .map_err(cli_core::CommandError::from)?;
-            if !content.ends_with('\n') {
-                stdout
-                    .write_all(b"\n")
-                    .map_err(cli_core::CommandError::from)?;
-            }
         }
         Ok(())
     }
@@ -112,7 +102,7 @@ impl cli_core::Command for Show {
     fn execute(
         &self,
         input: Self::Input,
-        _ctx: &mut cli_core::CommandContext<'_>,
+        ctx: &mut cli_core::CommandContext<'_>,
     ) -> cli_core::CommandResult<Self::Output> {
         let provider = self
             .gateway
@@ -128,11 +118,20 @@ impl cli_core::Command for Show {
             CachePolicy::ReadWrite,
         )
         .map_err(map_err)?;
-        inspection::build_show(
+        let result = inspection::build_show(
             self.gateway.snapshot_reader(&resolved.snapshot).as_ref(),
             &input.path,
         )
-        .map_err(map_err)
+        .map_err(map_err)?;
+        if ctx.format != cli_core::OutputFormat::Raw
+            && result.kind == "file"
+            && result.content.is_none()
+        {
+            return Err(map_err(crate::application::ports::SourceError::NotText {
+                path: input.path,
+            }));
+        }
+        Ok(result)
     }
 }
 

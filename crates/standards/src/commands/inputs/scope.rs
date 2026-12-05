@@ -6,6 +6,7 @@ pub const DEFAULT_REPO: &str = "ailuracollective/standards";
 /// Branch/rev selection (no source repo field).
 #[derive(Debug, Clone, Default)]
 pub struct RefArgs {
+    pub source_repo: Option<String>,
     pub branch: bool,
     pub rev: Option<String>,
 }
@@ -21,6 +22,11 @@ impl clap::Args for RefArgs {
 impl clap::FromArgMatches for RefArgs {
     fn from_arg_matches(matches: &clap::ArgMatches) -> Result<Self, clap::Error> {
         Ok(Self {
+            source_repo: matches
+                .try_get_one::<String>("source_repo")
+                .ok()
+                .flatten()
+                .cloned(),
             branch: matches
                 .try_get_one::<bool>("branch")
                 .ok()
@@ -39,7 +45,7 @@ impl clap::FromArgMatches for RefArgs {
 impl From<RefArgs> for ScopeArgs {
     fn from(r: RefArgs) -> Self {
         Self {
-            repo: None,
+            repo: r.source_repo,
             branch: r.branch,
             rev: r.rev,
         }
@@ -71,7 +77,7 @@ impl clap::FromArgMatches for ScopeArgs {
     fn from_arg_matches(matches: &clap::ArgMatches) -> Result<Self, clap::Error> {
         Ok(Self {
             repo: matches
-                .try_get_one::<String>("repo")
+                .try_get_one::<String>("source_repo")
                 .ok()
                 .flatten()
                 .cloned(),
@@ -94,7 +100,7 @@ impl ScopeArgs {
     /// Group-level global args.
     pub fn group_args() -> [clap::Arg; 3] {
         [
-            clap::Arg::new("repo")
+            clap::Arg::new("source_repo")
                 .long("repo")
                 .short('r')
                 .global(true)

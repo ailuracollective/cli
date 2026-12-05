@@ -447,7 +447,7 @@ parse -> resolve -> validate -> prepare (planned only) -> authorize (planned onl
 Cargo dependency metadata is necessary but not sufficient: it cannot enforce
 intra-crate module boundaries.
 
-Required validation (implemented by #13, defined here):
+Required validation (enforced by #13; see the [conformance guide](../../crates/cli/docs/conformance.md)):
 
 1. **Cargo graph checks** (machine-checkable):
    - `cli-core` has no workspace dependencies.

@@ -11,7 +11,7 @@ Workspace for the `ailura` CLI (`ailura` / `alu` binaries).
 Standards is enabled by default. With `--no-default-features`, both binaries
 retain the root `version` command without installing the Standards group.
 See [the architecture](docs/architecture/README.md) and the
-[migration record](docs/architecture/migration.md).
+[migration record](docs/architecture/migration.md). The [conformance guide](crates/cli/docs/conformance.md) lists all commands and flags and explains what CI checks.
 
 ## Build and test
 
