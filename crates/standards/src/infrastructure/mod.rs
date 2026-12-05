@@ -1,3 +1,4 @@
+pub mod adoption_gateway;
 pub mod cache;
 pub mod documents;
 pub mod gateway;

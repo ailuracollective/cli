@@ -58,6 +58,20 @@ impl Plan {
             .collect()
     }
 
+    pub fn counts(&self) -> (usize, usize, usize) {
+        let mut created = 0usize;
+        let mut updated = 0usize;
+        let mut unchanged = 0usize;
+        for entry in &self.entries {
+            match entry.state {
+                State::Missing => created += 1,
+                State::Differs => updated += 1,
+                State::Same => unchanged += 1,
+            }
+        }
+        (created, updated, unchanged)
+    }
+
     pub fn inject(&mut self, path: String, bytes: Vec<u8>) {
         let existing = fs::read(self.target.join(&path)).ok();
         let change = ArtifactChangeset::compare(&path, &bytes, existing.as_deref(), false);

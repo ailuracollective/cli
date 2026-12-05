@@ -256,11 +256,13 @@ pub fn run(group: Standards, stdout: &mut impl Write, stderr: &mut impl Write) -
 
 pub fn execute(group: &Standards, ctx: &mut RunContext<'_>) -> Result<(), Error> {
     match &group.command {
-        Command::List | Command::Show { .. } | Command::Versions(_) => Err(Error::Remote(
+        Command::List
+        | Command::Show { .. }
+        | Command::Versions(_)
+        | Command::Init(_)
+        | Command::Update(_) => Err(Error::Remote(
             "migrated command must be executed through the runtime".to_string(),
         )),
-        Command::Init(request) => commands::init::run(group, request, ctx),
-        Command::Update(request) => commands::update::run(group, request, ctx),
         Command::Lock(request) => commands::lock::run(group, request, ctx),
         Command::Sync(request) => commands::sync::run(group, request, ctx),
     }
