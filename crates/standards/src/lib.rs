@@ -6,8 +6,10 @@ pub mod application;
 mod cli;
 pub mod commands;
 pub mod infrastructure;
+mod register;
 pub use ailura_standard as standard;
 pub use ailura_standard::RunContext;
+pub use register::register;
 
 #[cfg(test)]
 mod test_support;
