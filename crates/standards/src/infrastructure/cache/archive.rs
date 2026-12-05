@@ -120,7 +120,6 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 
-
     #[test]
     fn rejects_symlink() {
         let dir = tempdir("symlink");

@@ -15,9 +15,13 @@ pub(crate) fn map_source_error(err: SourceError) -> Error {
         SourceError::Repo { value } => Error::Repo { value },
         SourceError::NoRelease { repo } => Error::NoRelease { repo },
         SourceError::NoSuchVersion { repo, reference } => Error::NoSuchVersion { repo, reference },
-        SourceError::NoVersionNumber { requested, available } => {
-            Error::NoVersionNumber { requested, available }
-        }
+        SourceError::NoVersionNumber {
+            requested,
+            available,
+        } => Error::NoVersionNumber {
+            requested,
+            available,
+        },
         SourceError::Remote(msg) => Error::Remote(msg),
         SourceError::NotFound { path } => Error::NotFound { path },
         SourceError::NotText { path } => Error::NotText { path },
@@ -31,8 +35,12 @@ pub(crate) fn map_cache_error(err: crate::infrastructure::cache::CacheError) -> 
         crate::infrastructure::cache::CacheError::InvalidRepository { value } => {
             Error::Repo { value }
         }
-        crate::infrastructure::cache::CacheError::InvalidReference { value } => Error::Remote(format!("invalid reference '{value}'")),
-        crate::infrastructure::cache::CacheError::InvalidCommit { value } => Error::Remote(format!("invalid commit id '{value}'")),
+        crate::infrastructure::cache::CacheError::InvalidReference { value } => {
+            Error::Remote(format!("invalid reference '{value}'"))
+        }
+        crate::infrastructure::cache::CacheError::InvalidCommit { value } => {
+            Error::Remote(format!("invalid commit id '{value}'"))
+        }
         crate::infrastructure::cache::CacheError::Io(e) => Error::Io(e),
     }
 }

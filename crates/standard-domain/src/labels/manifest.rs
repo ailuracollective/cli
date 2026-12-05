@@ -88,9 +88,13 @@ pub fn load_canonical_labels(
     let toml_path = ".ailura/standards/labels.toml";
     let text = snapshot.read(toml_path).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
-            Error::LabelManifest { reason: format!("not found: {toml_path}") }
+            Error::LabelManifest {
+                reason: format!("not found: {toml_path}"),
+            }
         } else if e.kind() == std::io::ErrorKind::InvalidData {
-            Error::LabelManifest { reason: format!("not utf-8: {toml_path}") }
+            Error::LabelManifest {
+                reason: format!("not utf-8: {toml_path}"),
+            }
         } else {
             Error::Io(e)
         }

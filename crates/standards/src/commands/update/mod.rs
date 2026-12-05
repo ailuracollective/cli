@@ -1,8 +1,8 @@
 use crate::Error;
 use crate::RunContext;
+use crate::application::engine::{self, Mode};
 use crate::cli::{Standards, UpdateRequest};
 use crate::commands::shared::adoption;
-use crate::application::engine::{self, Mode};
 
 pub fn run(
     group: &Standards,

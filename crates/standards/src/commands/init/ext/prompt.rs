@@ -4,9 +4,9 @@ use cli_core::{InquirePrompter, Prompter};
 
 use crate::Error;
 use crate::commands::init::input::owners;
+use crate::infrastructure::workspace::filesystem::Plan;
 use crate::standard::adoption::Adoption;
 use crate::standard::domain::adoption::{AdoptionInput, CodeownersDecision, Decision};
-use crate::infrastructure::workspace::filesystem::Plan;
 
 /// Asks every answer a flag did not already provide.
 ///

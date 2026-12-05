@@ -88,7 +88,9 @@ fn ensure(
 
     let commit = provider.resolve_commit(reference)?.to_ascii_lowercase();
     if !is_commit(&commit) {
-        return Err(SourceError::Remote("remote returned an invalid commit ID".into()));
+        return Err(SourceError::Remote(
+            "remote returned an invalid commit ID".into(),
+        ));
     }
 
     if let Some(path) = store.object(&commit)? {
@@ -156,12 +158,23 @@ mod tests {
         commit: String,
     }
     impl FakeProvider {
-        fn new(commit: &str) -> Self { Self { fetches: Cell::new(0), commit: commit.into() } }
+        fn new(commit: &str) -> Self {
+            Self {
+                fetches: Cell::new(0),
+                commit: commit.into(),
+            }
+        }
     }
     impl SourceProvider for FakeProvider {
-        fn latest_release(&self) -> SourceResult<String> { Ok("v1.0.0".into()) }
-        fn versions(&self) -> SourceResult<Vec<String>> { Ok(vec!["v1.0.0".into()]) }
-        fn resolve_commit(&self, _reference: &str) -> SourceResult<String> { Ok(self.commit.clone()) }
+        fn latest_release(&self) -> SourceResult<String> {
+            Ok("v1.0.0".into())
+        }
+        fn versions(&self) -> SourceResult<Vec<String>> {
+            Ok(vec!["v1.0.0".into()])
+        }
+        fn resolve_commit(&self, _reference: &str) -> SourceResult<String> {
+            Ok(self.commit.clone())
+        }
         fn fetch(&self, _reference: &str) -> SourceResult<Vec<u8>> {
             self.fetches.set(self.fetches.get() + 1);
             let mut bytes = Vec::new();
@@ -182,8 +195,14 @@ mod tests {
     }
 
     fn tempdir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ailura-src-test-{name}-{}-{}", std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let dir = std::env::temp_dir().join(format!(
+            "ailura-src-test-{name}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
         fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -193,11 +212,23 @@ mod tests {
         let dir = tempdir("dry");
         let store = Store::at(dir.clone());
         let provider = FakeProvider::new("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
-        let resolved = resolve("acme/repo", &SourceKind::LatestRelease, &provider, &store, CachePolicy::ReadOnly).unwrap();
+        let resolved = resolve(
+            "acme/repo",
+            &SourceKind::LatestRelease,
+            &provider,
+            &store,
+            CachePolicy::ReadOnly,
+        )
+        .unwrap();
         assert_eq!(resolved.commit, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
         let repo_store = store.for_repository("acme/repo").unwrap();
         assert!(repo_store.cached_with_commit("v1.0.0").unwrap().is_none());
-        assert!(repo_store.object("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap().is_none());
+        assert!(
+            repo_store
+                .object("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+                .unwrap()
+                .is_none()
+        );
         let _ = fs::remove_dir_all(dir);
     }
 
@@ -206,8 +237,22 @@ mod tests {
         let dir = tempdir("once");
         let store = Store::at(dir.clone());
         let provider = FakeProvider::new("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
-        let _ = resolve("acme/repo", &SourceKind::Rev("v1.0.0".into()), &provider, &store, CachePolicy::ReadWrite).unwrap();
-        let _ = resolve("acme/repo", &SourceKind::Rev("v1.0.0".into()), &provider, &store, CachePolicy::ReadWrite).unwrap();
+        let _ = resolve(
+            "acme/repo",
+            &SourceKind::Rev("v1.0.0".into()),
+            &provider,
+            &store,
+            CachePolicy::ReadWrite,
+        )
+        .unwrap();
+        let _ = resolve(
+            "acme/repo",
+            &SourceKind::Rev("v1.0.0".into()),
+            &provider,
+            &store,
+            CachePolicy::ReadWrite,
+        )
+        .unwrap();
         assert_eq!(provider.fetches.get(), 1);
         let _ = fs::remove_dir_all(dir);
     }
@@ -217,16 +262,38 @@ mod tests {
         let dir = tempdir("offline");
         let store = Store::at(dir.clone());
         let provider = FakeProvider::new("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
-        let _ = resolve("acme/repo", &SourceKind::Rev("v1.0.0".into()), &provider, &store, CachePolicy::ReadWrite).unwrap();
+        let _ = resolve(
+            "acme/repo",
+            &SourceKind::Rev("v1.0.0".into()),
+            &provider,
+            &store,
+            CachePolicy::ReadWrite,
+        )
+        .unwrap();
         // offline provider fails if called
         struct Offline;
         impl SourceProvider for Offline {
-            fn latest_release(&self) -> SourceResult<String> { Err(SourceError::Remote("offline".into())) }
-            fn versions(&self) -> SourceResult<Vec<String>> { Err(SourceError::Remote("offline".into())) }
-            fn resolve_commit(&self, _r: &str) -> SourceResult<String> { Err(SourceError::Remote("offline".into())) }
-            fn fetch(&self, _r: &str) -> SourceResult<Vec<u8>> { Err(SourceError::Remote("offline".into())) }
+            fn latest_release(&self) -> SourceResult<String> {
+                Err(SourceError::Remote("offline".into()))
+            }
+            fn versions(&self) -> SourceResult<Vec<String>> {
+                Err(SourceError::Remote("offline".into()))
+            }
+            fn resolve_commit(&self, _r: &str) -> SourceResult<String> {
+                Err(SourceError::Remote("offline".into()))
+            }
+            fn fetch(&self, _r: &str) -> SourceResult<Vec<u8>> {
+                Err(SourceError::Remote("offline".into()))
+            }
         }
-        let resolved = resolve("acme/repo", &SourceKind::Rev("v1.0.0".into()), &Offline, &store, CachePolicy::ReadWrite).unwrap();
+        let resolved = resolve(
+            "acme/repo",
+            &SourceKind::Rev("v1.0.0".into()),
+            &Offline,
+            &store,
+            CachePolicy::ReadWrite,
+        )
+        .unwrap();
         assert_eq!(resolved.commit, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
         let _ = fs::remove_dir_all(dir);
     }
@@ -240,23 +307,56 @@ mod tests {
             fetches: Cell<usize>,
         }
         impl SourceProvider for Changing {
-            fn latest_release(&self) -> SourceResult<String> { Ok("v1".into()) }
-            fn versions(&self) -> SourceResult<Vec<String>> { Ok(vec!["v1".into()]) }
-            fn resolve_commit(&self, _r: &str) -> SourceResult<String> { Ok(self.commit.lock().unwrap().clone()) }
+            fn latest_release(&self) -> SourceResult<String> {
+                Ok("v1".into())
+            }
+            fn versions(&self) -> SourceResult<Vec<String>> {
+                Ok(vec!["v1".into()])
+            }
+            fn resolve_commit(&self, _r: &str) -> SourceResult<String> {
+                Ok(self.commit.lock().unwrap().clone())
+            }
             fn fetch(&self, _r: &str) -> SourceResult<Vec<u8>> {
-                self.fetches.set(self.fetches.get()+1);
+                self.fetches.set(self.fetches.get() + 1);
                 let mut bytes = Vec::new();
-                { let enc = flate2::write::GzEncoder::new(&mut bytes, flate2::Compression::none());
-                  let mut b = tar::Builder::new(enc); let mut h = tar::Header::new_gnu(); let content=b"hi"; h.set_size(content.len() as u64); h.set_mode(0o644); h.set_cksum();
-                  b.append_data(&mut h, "root/a.txt", &content[..]).unwrap(); let enc=b.into_inner().unwrap(); enc.finish().unwrap(); }
+                {
+                    let enc =
+                        flate2::write::GzEncoder::new(&mut bytes, flate2::Compression::none());
+                    let mut b = tar::Builder::new(enc);
+                    let mut h = tar::Header::new_gnu();
+                    let content = b"hi";
+                    h.set_size(content.len() as u64);
+                    h.set_mode(0o644);
+                    h.set_cksum();
+                    b.append_data(&mut h, "root/a.txt", &content[..]).unwrap();
+                    let enc = b.into_inner().unwrap();
+                    enc.finish().unwrap();
+                }
                 Ok(bytes)
             }
         }
-        let provider = Changing { commit: std::sync::Mutex::new("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()), fetches: Cell::new(0) };
-        let r1 = resolve("acme/repo", &SourceKind::Branch, &provider, &store, CachePolicy::ReadWrite).unwrap();
+        let provider = Changing {
+            commit: std::sync::Mutex::new("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
+            fetches: Cell::new(0),
+        };
+        let r1 = resolve(
+            "acme/repo",
+            &SourceKind::Branch,
+            &provider,
+            &store,
+            CachePolicy::ReadWrite,
+        )
+        .unwrap();
         assert_eq!(r1.commit, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
         *provider.commit.lock().unwrap() = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into();
-        let r2 = resolve("acme/repo", &SourceKind::Branch, &provider, &store, CachePolicy::ReadWrite).unwrap();
+        let r2 = resolve(
+            "acme/repo",
+            &SourceKind::Branch,
+            &provider,
+            &store,
+            CachePolicy::ReadWrite,
+        )
+        .unwrap();
         assert_eq!(r2.commit, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
         assert_eq!(provider.fetches.get(), 2);
         let _ = fs::remove_dir_all(dir);

@@ -2,14 +2,14 @@ use serde::Serialize;
 
 use crate::Error;
 use crate::RunContext;
+use crate::application::sources::{self, CachePolicy, SourceKind};
 use crate::cli::{LockRequest, Standards};
+use crate::infrastructure::cache::Store;
+use crate::infrastructure::github::sources::GitHubSource;
 use crate::standard::labels;
 use crate::standard::lockfile::{self, LockSource, Lockfile};
 use crate::standard::manifest::{self, Manifest};
 use crate::standard::overrides;
-use crate::application::sources::{self, CachePolicy, SourceKind};
-use crate::infrastructure::cache::Store;
-use crate::infrastructure::github::sources::GitHubSource;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LockOutput {
@@ -34,7 +34,8 @@ pub fn run(
     };
 
     let repo = group.repo().to_string();
-    let transport = GitHubSource::new(&repo).map_err(crate::commands::shared::runtime::map_source_error)?;
+    let transport =
+        GitHubSource::new(&repo).map_err(crate::commands::shared::runtime::map_source_error)?;
     let store = Store::open().map_err(crate::commands::shared::runtime::map_cache_error)?;
     let source = if group.branch {
         SourceKind::Branch
@@ -48,7 +49,11 @@ pub fn run(
         SourceKind::LatestRelease
     };
 
-    let cache = if request.dry_run { CachePolicy::ReadOnly } else { CachePolicy::ReadWrite };
+    let cache = if request.dry_run {
+        CachePolicy::ReadOnly
+    } else {
+        CachePolicy::ReadWrite
+    };
     let resolved = sources::resolve(&repo, &source, &transport, &store, cache)
         .map_err(crate::commands::shared::runtime::map_source_error)?;
 

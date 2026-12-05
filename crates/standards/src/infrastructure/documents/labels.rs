@@ -1,2 +1,2 @@
 pub use ailura_standard::infrastructure::documents::labels::*;
-pub use ailura_standard::labels::{parse_local_config, LabelOverride, LocalConfig, OverrideField};
+pub use ailura_standard::labels::{LabelOverride, LocalConfig, OverrideField, parse_local_config};

@@ -1,4 +1,4 @@
-pub mod manifest;
-pub mod lockfile;
-pub mod overrides;
 pub mod labels;
+pub mod lockfile;
+pub mod manifest;
+pub mod overrides;

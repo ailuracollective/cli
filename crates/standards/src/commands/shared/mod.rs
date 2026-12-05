@@ -37,8 +37,14 @@ pub fn artifact_from_entry(entry: &Entry) -> Artifact {
 pub fn snapshot_from_scope(scope: &ScopeArgs) -> Result<(Snapshot, String), Error> {
     let (transport, store) = runtime::compose(scope.repo())?;
     let source = to_source_kind(&scope.source());
-    let resolved = sources::resolve(scope.repo(), &source, &transport, &store, CachePolicy::ReadWrite)
-        .map_err(runtime::map_source_error)?;
+    let resolved = sources::resolve(
+        scope.repo(),
+        &source,
+        &transport,
+        &store,
+        CachePolicy::ReadWrite,
+    )
+    .map_err(runtime::map_source_error)?;
     Ok((resolved.snapshot, resolved.reference))
 }
 

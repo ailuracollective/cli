@@ -53,7 +53,9 @@ impl HttpRunner for ReqwestRunner {
                 .await
                 .map_err(|err| SourceError::Remote(format!("request failed: {err}")))?;
             if status == reqwest::StatusCode::NOT_FOUND {
-                return Err(SourceError::NotFound { path: url.to_string() });
+                return Err(SourceError::NotFound {
+                    path: url.to_string(),
+                });
             }
             if !status.is_success() {
                 return Err(SourceError::Remote(format!("request failed: {status}")));
@@ -78,7 +80,9 @@ impl HttpRunner for ReqwestRunner {
                 .map_err(|err| SourceError::Remote(format!("request failed: {err}")))?;
             let status = response.status();
             if status == reqwest::StatusCode::NOT_FOUND {
-                return Err(SourceError::NotFound { path: url.to_string() });
+                return Err(SourceError::NotFound {
+                    path: url.to_string(),
+                });
             }
             let response = response
                 .error_for_status()
@@ -109,8 +113,8 @@ impl GitHubSource<ReqwestRunner> {
 
 impl<R: HttpRunner> GitHubSource<R> {
     pub fn with_runner(repo: &str, runner: R) -> SourceResult<Self> {
-        let (owner, name) = repository_parts(repo)
-            .map_err(|_| SourceError::Repo { value: repo.into() })?;
+        let (owner, name) =
+            repository_parts(repo).map_err(|_| SourceError::Repo { value: repo.into() })?;
         let token = std::env::var("GITHUB_TOKEN")
             .ok()
             .filter(|token| !token.trim().is_empty());
@@ -134,9 +138,14 @@ impl<R: HttpRunner> SourceProvider for GitHubSource<R> {
             "https://api.github.com/repos/{}/{}/releases/latest",
             self.owner, self.name
         );
-        let body = match self.runner.get_json(&url, "application/vnd.github+json", self.token()) {
+        let body = match self
+            .runner
+            .get_json(&url, "application/vnd.github+json", self.token())
+        {
             Err(SourceError::NotFound { .. }) => {
-                return Err(SourceError::NoRelease { repo: self.repo.clone() });
+                return Err(SourceError::NoRelease {
+                    repo: self.repo.clone(),
+                });
             }
             other => other?,
         };
@@ -150,9 +159,14 @@ impl<R: HttpRunner> SourceProvider for GitHubSource<R> {
             "https://api.github.com/repos/{}/{}/releases?per_page=100",
             self.owner, self.name
         );
-        let body = match self.runner.get_json(&url, "application/vnd.github+json", self.token()) {
+        let body = match self
+            .runner
+            .get_json(&url, "application/vnd.github+json", self.token())
+        {
             Err(SourceError::NotFound { .. }) => {
-                return Err(SourceError::NoRelease { repo: self.repo.clone() });
+                return Err(SourceError::NoRelease {
+                    repo: self.repo.clone(),
+                });
             }
             other => other?,
         };
@@ -162,11 +176,22 @@ impl<R: HttpRunner> SourceProvider for GitHubSource<R> {
     }
 
     fn resolve_commit(&self, reference: &str) -> SourceResult<String> {
-        let url = reference_url(&self.owner, &self.name, "commits", reference)
-            .ok_or_else(|| SourceError::NoSuchVersion { repo: self.repo.clone(), reference: reference.to_string() })?;
-        let body = match self.runner.get_json(&url, "application/vnd.github.sha", self.token()) {
+        let url =
+            reference_url(&self.owner, &self.name, "commits", reference).ok_or_else(|| {
+                SourceError::NoSuchVersion {
+                    repo: self.repo.clone(),
+                    reference: reference.to_string(),
+                }
+            })?;
+        let body = match self
+            .runner
+            .get_json(&url, "application/vnd.github.sha", self.token())
+        {
             Err(SourceError::NotFound { .. }) => {
-                return Err(SourceError::NoSuchVersion { repo: self.repo.clone(), reference: reference.to_string() });
+                return Err(SourceError::NoSuchVersion {
+                    repo: self.repo.clone(),
+                    reference: reference.to_string(),
+                });
             }
             other => other?,
         };
@@ -174,10 +199,21 @@ impl<R: HttpRunner> SourceProvider for GitHubSource<R> {
     }
 
     fn fetch(&self, reference: &str) -> SourceResult<Vec<u8>> {
-        let url = reference_url(&self.owner, &self.name, "tarball", reference)
-            .ok_or_else(|| SourceError::NoSuchVersion { repo: self.repo.clone(), reference: reference.to_string() })?;
-        match self.runner.get_bytes(&url, "application/vnd.github+json", self.token()) {
-            Err(SourceError::NotFound { .. }) => Err(SourceError::NoSuchVersion { repo: self.repo.clone(), reference: reference.to_string() }),
+        let url =
+            reference_url(&self.owner, &self.name, "tarball", reference).ok_or_else(|| {
+                SourceError::NoSuchVersion {
+                    repo: self.repo.clone(),
+                    reference: reference.to_string(),
+                }
+            })?;
+        match self
+            .runner
+            .get_bytes(&url, "application/vnd.github+json", self.token())
+        {
+            Err(SourceError::NotFound { .. }) => Err(SourceError::NoSuchVersion {
+                repo: self.repo.clone(),
+                reference: reference.to_string(),
+            }),
             other => other,
         }
     }
@@ -188,7 +224,9 @@ fn reference_url(owner: &str, name: &str, endpoint: &str, reference: &str) -> Op
         return None;
     }
     let mut url = reqwest::Url::parse("https://api.github.com").ok()?;
-    url.path_segments_mut().ok()?.extend(["repos", owner, name, endpoint, reference]);
+    url.path_segments_mut()
+        .ok()?
+        .extend(["repos", owner, name, endpoint, reference]);
     Some(url.to_string())
 }
 
@@ -204,11 +242,20 @@ mod tests {
     impl HttpRunner for FakeRunner {
         fn get_json(&self, url: &str, _accept: &str, token: Option<&str>) -> SourceResult<String> {
             assert_eq!(token, Some("tok"));
-            self.json.get(url).cloned().ok_or(SourceError::NotFound { path: url.to_string() })
+            self.json.get(url).cloned().ok_or(SourceError::NotFound {
+                path: url.to_string(),
+            })
         }
-        fn get_bytes(&self, url: &str, _accept: &str, token: Option<&str>) -> SourceResult<Vec<u8>> {
+        fn get_bytes(
+            &self,
+            url: &str,
+            _accept: &str,
+            token: Option<&str>,
+        ) -> SourceResult<Vec<u8>> {
             assert_eq!(token, Some("tok"));
-            self.bytes.get(url).cloned().ok_or(SourceError::NotFound { path: url.to_string() })
+            self.bytes.get(url).cloned().ok_or(SourceError::NotFound {
+                path: url.to_string(),
+            })
         }
     }
 
@@ -223,9 +270,21 @@ mod tests {
             "https://api.github.com/repos/acme/repo/commits/v1.2.3".to_string(),
             "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n".to_string(),
         );
-        let runner = FakeRunner { json, bytes: HashMap::new() };
-        let gh = GitHubSource { repo: "acme/repo".into(), owner: "acme".into(), name: "repo".into(), token: Some("tok".into()), runner };
+        let runner = FakeRunner {
+            json,
+            bytes: HashMap::new(),
+        };
+        let gh = GitHubSource {
+            repo: "acme/repo".into(),
+            owner: "acme".into(),
+            name: "repo".into(),
+            token: Some("tok".into()),
+            runner,
+        };
         assert_eq!(gh.latest_release().unwrap(), "v1.2.3");
-        assert_eq!(gh.resolve_commit("v1.2.3").unwrap(), "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        assert_eq!(
+            gh.resolve_commit("v1.2.3").unwrap(),
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        );
     }
 }

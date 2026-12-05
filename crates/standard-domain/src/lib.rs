@@ -5,8 +5,8 @@ pub mod scope;
 
 pub mod domain;
 pub mod infrastructure;
-pub mod manifest;
 pub mod lockfile;
+pub mod manifest;
 pub mod overrides;
 
 pub mod labels;
@@ -90,7 +90,6 @@ impl From<labels::Error> for Error {
         }
     }
 }
-
 
 /// Context passed through command execution.
 pub struct RunContext<'a> {

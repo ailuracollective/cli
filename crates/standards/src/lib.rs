@@ -2,8 +2,8 @@ use std::io::Write;
 use std::process::ExitCode;
 
 pub(crate) use cli::Standards;
-mod cli;
 pub mod application;
+mod cli;
 pub mod commands;
 pub mod infrastructure;
 pub use ailura_standard as standard;
@@ -17,9 +17,9 @@ pub use cli::{
     Standards as Group, SyncRequest, SyncTarget, UpdateRequest, VersionsIntent, VersionsRequest,
 };
 
-pub use crate::infrastructure::cache::{Entry, Snapshot};
 pub use crate::infrastructure::cache::Source;
 pub use crate::infrastructure::cache::Store;
+pub use crate::infrastructure::cache::{Entry, Snapshot};
 pub use standard::adoption::{Adoption, CodeownersMode};
 pub use standard::config::{Config, FILE_NAMES};
 pub use standard::labels::{
@@ -117,7 +117,6 @@ pub enum Error {
     Io(#[from] std::io::Error),
 }
 
-
 impl From<ailura_standard::labels::Error> for Error {
     fn from(err: ailura_standard::labels::Error) -> Self {
         match err {
@@ -197,7 +196,6 @@ impl From<crate::application::ports::SourceError> for Error {
         crate::commands::shared::runtime::map_source_error(err)
     }
 }
-
 
 impl Error {
     pub fn code(&self) -> &'static str {

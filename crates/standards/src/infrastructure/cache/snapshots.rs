@@ -10,17 +10,37 @@ pub struct Snapshot(ailura_standard::domain::snapshot::Snapshot);
 
 impl Snapshot {
     pub fn new(origin: impl Into<String>, root: PathBuf) -> Self {
-        Self(ailura_standard::domain::snapshot::Snapshot::new(origin, root))
+        Self(ailura_standard::domain::snapshot::Snapshot::new(
+            origin, root,
+        ))
     }
-    pub fn origin(&self) -> &str { self.0.origin() }
-    pub fn root(&self) -> &std::path::Path { self.0.root() }
-    pub fn is_dir(&self, path: &str) -> bool { self.0.is_dir(path) }
-    pub fn exists(&self, path: &str) -> bool { self.0.exists(path) }
-    pub fn walk(&self, path: &str) -> Result<Vec<String>, Error> { self.0.walk(path).map_err(map_err) }
-    pub fn read_bytes(&self, path: &str) -> Result<Vec<u8>, Error> { self.0.read_bytes(path).map_err(map_err) }
-    pub fn read(&self, path: &str) -> Result<String, Error> { self.0.read(path).map_err(map_err) }
-    pub fn list(&self, path: &str) -> Result<Vec<Entry>, Error> { self.0.list(path).map_err(map_err) }
-    pub fn inner(&self) -> &ailura_standard::domain::snapshot::Snapshot { &self.0 }
+    pub fn origin(&self) -> &str {
+        self.0.origin()
+    }
+    pub fn root(&self) -> &std::path::Path {
+        self.0.root()
+    }
+    pub fn is_dir(&self, path: &str) -> bool {
+        self.0.is_dir(path)
+    }
+    pub fn exists(&self, path: &str) -> bool {
+        self.0.exists(path)
+    }
+    pub fn walk(&self, path: &str) -> Result<Vec<String>, Error> {
+        self.0.walk(path).map_err(map_err)
+    }
+    pub fn read_bytes(&self, path: &str) -> Result<Vec<u8>, Error> {
+        self.0.read_bytes(path).map_err(map_err)
+    }
+    pub fn read(&self, path: &str) -> Result<String, Error> {
+        self.0.read(path).map_err(map_err)
+    }
+    pub fn list(&self, path: &str) -> Result<Vec<Entry>, Error> {
+        self.0.list(path).map_err(map_err)
+    }
+    pub fn inner(&self) -> &ailura_standard::domain::snapshot::Snapshot {
+        &self.0
+    }
 }
 
 fn map_err(err: io::Error) -> Error {

@@ -1,8 +1,8 @@
 use crate::Error;
 use crate::RunContext;
+use crate::application::engine::{self, Mode};
 use crate::cli::{InitRequest, Standards};
 use crate::commands::shared::adoption;
-use crate::application::engine::{self, Mode};
 
 pub(crate) mod ext;
 pub(crate) mod input;

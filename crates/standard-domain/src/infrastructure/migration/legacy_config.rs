@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 
 use toml_edit::{DocumentMut, Item, Table, Value, value};
 
-
 use crate::Error;
 
 /// Accepted names for the per-repository record, first match wins.

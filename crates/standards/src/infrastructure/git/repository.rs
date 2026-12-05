@@ -87,7 +87,10 @@ mod tests {
             "ssh://git@github.com/ailuracollective/standards.git",
             "https://github.com/ailuracollective/standards",
         ] {
-            assert_eq!(github_slug_from_remote(remote).unwrap(), "ailuracollective/standards");
+            assert_eq!(
+                github_slug_from_remote(remote).unwrap(),
+                "ailuracollective/standards"
+            );
         }
     }
 

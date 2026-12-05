@@ -1,2 +1,2 @@
-pub mod sources;
 pub mod labels;
+pub mod sources;

@@ -102,8 +102,8 @@ mod tests {
     use std::fs;
 
     use super::build_list;
-    use crate::test_support::TempDir;
     use crate::infrastructure::cache::Snapshot;
+    use crate::test_support::TempDir;
 
     fn snapshot() -> (TempDir, Snapshot) {
         let temp = TempDir::new();

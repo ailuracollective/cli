@@ -2,8 +2,14 @@ use std::fs;
 use std::path::PathBuf;
 
 fn tmp(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("ailura-doc-{name}-{}-{}", std::process::id(),
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    let dir = std::env::temp_dir().join(format!(
+        "ailura-doc-{name}-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
     fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -14,7 +20,9 @@ fn manifest_roundtrip_preserves_unknown_keys_and_comments() {
     let path = dir.join(".ailura/standards/manifest.toml");
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(&path, "# top comment\nschema-version = 1\nmodules = [\"github-policy\"]\ncustom_keep = \"yes\"\n\n[source]\nchannel = \"release\"\nversion = \"1.2.3\"\n\n[project]\ntype = \"single\"\n").unwrap();
-    let loaded = standards::standard::manifest::Manifest::load(&dir).unwrap().unwrap();
+    let loaded = standards::standard::manifest::Manifest::load(&dir)
+        .unwrap()
+        .unwrap();
     assert_eq!(loaded.manifest.source.version.as_deref(), Some("1.2.3"));
     // mutate via document
     let mut doc = loaded.document.clone();
@@ -32,7 +40,10 @@ fn lockfile_roundtrip() {
     let lock = standards::standard::lockfile::Lockfile {
         schema_version: 1,
         modules: vec!["github-policy".to_string()],
-        source: standards::standard::lockfile::LockSource { version: Some("1.0.0".into()), revision: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into() },
+        source: standards::standard::lockfile::LockSource {
+            version: Some("1.0.0".into()),
+            revision: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+        },
     };
     let path = lock.save(&dir).unwrap();
     let text = fs::read_to_string(path).unwrap();
@@ -46,7 +57,11 @@ fn overrides_legacy_migration_path_is_readable() {
     let dir = tmp("overrides");
     let legacy = dir.join(".github/standards.local.yml");
     fs::create_dir_all(legacy.parent().unwrap()).unwrap();
-    fs::write(&legacy, "extends:\n  - name: custom\n    color: abcdef\n    description: hi\n").unwrap();
+    fs::write(
+        &legacy,
+        "extends:\n  - name: custom\n    color: abcdef\n    description: hi\n",
+    )
+    .unwrap();
     let loaded = standards::standard::overrides::load(&dir).unwrap();
     // should load without error (format compatibility)
     let _ = loaded;

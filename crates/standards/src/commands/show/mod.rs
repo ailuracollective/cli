@@ -169,8 +169,8 @@ mod tests {
     use cli_core::output::RenderOutput;
 
     use super::build_show;
-    use crate::test_support::TempDir;
     use crate::infrastructure::cache::Snapshot;
+    use crate::test_support::TempDir;
 
     fn snapshot() -> (TempDir, Snapshot) {
         let temp = TempDir::new();

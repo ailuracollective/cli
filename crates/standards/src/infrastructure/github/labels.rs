@@ -1,6 +1,9 @@
 use std::process::Command;
 
-use ailura_standard::labels::{DeleteReport, Label, LabelFailure, SyncAction, SyncReport, SyncedLabel, deletion_plan, same_name};
+use ailura_standard::labels::{
+    DeleteReport, Label, LabelFailure, SyncAction, SyncReport, SyncedLabel, deletion_plan,
+    same_name,
+};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct GhResult {
@@ -44,7 +47,10 @@ pub fn list_remote_labels(repo: &str) -> Result<Vec<String>, ailura_standard::la
     list_remote_labels_with(&ProcessGh, repo)
 }
 
-pub fn list_remote_labels_with(runner: &impl GhRunner, repo: &str) -> Result<Vec<String>, ailura_standard::labels::Error> {
+pub fn list_remote_labels_with(
+    runner: &impl GhRunner,
+    repo: &str,
+) -> Result<Vec<String>, ailura_standard::labels::Error> {
     let endpoint = format!("repos/{repo}/labels?per_page=100");
     let result = runner.run(&["api", "--paginate", "--slurp", &endpoint]);
     if result.code != 0 {
@@ -53,12 +59,11 @@ pub fn list_remote_labels_with(runner: &impl GhRunner, repo: &str) -> Result<Vec
             reason: result.output,
         });
     }
-    ailura_standard::domain::labels::reconciliation::parse_remote_label_names(&result.output).map_err(
-        |reason| ailura_standard::labels::Error::LabelList {
+    ailura_standard::domain::labels::reconciliation::parse_remote_label_names(&result.output)
+        .map_err(|reason| ailura_standard::labels::Error::LabelList {
             repo: repo.to_string(),
             reason,
-        },
-    )
+        })
 }
 
 pub fn sync(repo: &str, labels: &[Label], remote: &[String]) -> SyncReport {
@@ -100,7 +105,11 @@ fn sync_one(
     let action = if exists { "edit" } else { "create" };
     let result = label_write(runner, repo, label, action);
     if result.code == 0 {
-        return Ok(if exists { SyncAction::Updated } else { SyncAction::Created });
+        return Ok(if exists {
+            SyncAction::Updated
+        } else {
+            SyncAction::Created
+        });
     }
 
     let lower = result.output.to_ascii_lowercase();

@@ -8,16 +8,19 @@ use crate::infrastructure::cache::{Snapshot, Store};
 use crate::infrastructure::github::sources::GitHubSource;
 use crate::infrastructure::templates::render;
 use crate::infrastructure::workspace::filesystem as materialize;
+use crate::standard::manifest::{self, Channel, Manifest};
+use crate::standard::overrides::{self};
 use ailura_standard::adoption::{self, Adoption};
 use ailura_standard::config::Config;
 use ailura_standard::domain::adoption::{AdoptionPlan, AdoptionReport};
 use ailura_standard::labels::{self};
-use crate::standard::manifest::{self, Channel, Manifest};
-use crate::standard::overrides::{self};
 use ailura_standard::scope::ScopeArgs;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Mode { Init, Update }
+pub enum Mode {
+    Init,
+    Update,
+}
 
 #[derive(Debug, Clone)]
 pub struct CommonRequest {
@@ -100,7 +103,6 @@ impl From<&crate::cli::UpdateRequest> for CommonRequest {
     }
 }
 
-
 pub struct EngineResult {
     pub materialize: materialize::Report,
     pub adoption_plan: AdoptionPlan,
@@ -119,8 +121,10 @@ pub fn run(
     let mut legacy_config = Config::load(root)?;
     let legacy_existed = legacy_config.path().is_file();
     let repo = adoption::resolve_repo(scope.repo.as_deref(), &legacy_config);
-    let repo_id = ailura_standard::domain::source::RepositoryId::parse(&repo)
-        .map_err(|_| Error::Repo { value: repo.clone() })?;
+    let repo_id =
+        ailura_standard::domain::source::RepositoryId::parse(&repo).map_err(|_| Error::Repo {
+            value: repo.clone(),
+        })?;
 
     let loaded_manifest = Manifest::load(root)?;
     let mut adoption = if let Some(ref lm) = loaded_manifest {
@@ -132,9 +136,14 @@ pub fn run(
     let pinned = pinned_version(scope, &adoption, loaded_manifest.as_ref());
     let source = resolve_source(scope, &pinned, loaded_manifest.as_ref());
 
-    let transport = GitHubSource::new(&repo).map_err(crate::commands::shared::runtime::map_source_error)?;
+    let transport =
+        GitHubSource::new(&repo).map_err(crate::commands::shared::runtime::map_source_error)?;
     let store = Store::open().map_err(crate::commands::shared::runtime::map_cache_error)?;
-    let cache = if request.dry_run { CachePolicy::ReadOnly } else { CachePolicy::ReadWrite };
+    let cache = if request.dry_run {
+        CachePolicy::ReadOnly
+    } else {
+        CachePolicy::ReadWrite
+    };
     let resolved = sources::resolve(&repo, &source, &transport, &store, cache)
         .map_err(crate::commands::shared::runtime::map_source_error)?;
 
@@ -154,7 +163,11 @@ pub fn run(
         }
         crate::commands::init::input::flags::fold_common(&mut adoption, request)?;
     } else if !request.dry_run {
-        crate::commands::init::ext::prompt::ask_common(&mut adoption, request, scope.rev.is_none())?;
+        crate::commands::init::ext::prompt::ask_common(
+            &mut adoption,
+            request,
+            scope.rev.is_none(),
+        )?;
         crate::commands::init::input::flags::fold_common(&mut adoption, request)?;
     } else {
         crate::commands::init::input::flags::fold_common(&mut adoption, request)?;
@@ -201,7 +214,9 @@ pub fn run(
         {
             let conflicts = plan.conflicts();
             writeln!(ctx.stderr, "the following files differ from the standard:")?;
-            for path in &conflicts { writeln!(ctx.stderr, "  {path}")?; }
+            for path in &conflicts {
+                writeln!(ctx.stderr, "  {path}")?;
+            }
             // non-interactive guard already handled above; in interactive we default to no
             false
         }
@@ -218,7 +233,12 @@ pub fn run(
         );
     }
     if !request.dry_run && report.is_clean() {
-        write_manifest(root, &adoption, &resolved.reference, loaded_manifest.as_ref())?;
+        write_manifest(
+            root,
+            &adoption,
+            &resolved.reference,
+            loaded_manifest.as_ref(),
+        )?;
         migrate_overrides(root)?;
         if legacy_existed {
             adoption.store(&mut legacy_config)?;
@@ -330,9 +350,17 @@ fn compose_labels(root: &Path, snapshot: &Snapshot) -> Result<(String, Vec<Strin
         if let Ok(text) = fs::read_to_string(&existing_labels_path) {
             if let Ok(existing) = labels::parse_manifest(&text) {
                 for label in existing {
-                    let in_core = core.iter().any(|c| c.name.eq_ignore_ascii_case(&label.name));
-                    let in_extensions = local.extensions.iter().any(|e| e.name.eq_ignore_ascii_case(&label.name));
-                    let dropped = local.drops.iter().any(|d| d.eq_ignore_ascii_case(&label.name));
+                    let in_core = core
+                        .iter()
+                        .any(|c| c.name.eq_ignore_ascii_case(&label.name));
+                    let in_extensions = local
+                        .extensions
+                        .iter()
+                        .any(|e| e.name.eq_ignore_ascii_case(&label.name));
+                    let dropped = local
+                        .drops
+                        .iter()
+                        .any(|d| d.eq_ignore_ascii_case(&label.name));
                     if !in_core && !in_extensions && !dropped {
                         local.extensions.push(label);
                     }
@@ -361,7 +389,11 @@ fn write_manifest(
         let mut doc = existing.document.clone();
         manifest::set_source_channel(
             &mut doc,
-            if reference == "HEAD" { Channel::Rolling } else { Channel::Release },
+            if reference == "HEAD" {
+                Channel::Rolling
+            } else {
+                Channel::Release
+            },
         );
         if reference != "HEAD" {
             let v = reference.trim().trim_start_matches('v').to_string();
@@ -381,14 +413,20 @@ fn write_manifest(
         schema_version: manifest::SCHEMA_VERSION,
         modules: vec!["github-policy".to_string()],
         source: manifest::Source {
-            channel: if reference == "HEAD" { Channel::Rolling } else { Channel::Release },
+            channel: if reference == "HEAD" {
+                Channel::Rolling
+            } else {
+                Channel::Release
+            },
             version: if reference == "HEAD" {
                 None
             } else {
                 Some(reference.trim().trim_start_matches('v').to_string())
             },
         },
-        project: manifest::Project { project_type: "single".to_string() },
+        project: manifest::Project {
+            project_type: "single".to_string(),
+        },
         module_options: Vec::new(),
         release: manifest::Release {
             mode: if adoption.uses_release_please() {
@@ -398,7 +436,9 @@ fn write_manifest(
             },
         },
         publish: manifest::Capability { enabled: false },
-        deploy: manifest::Capability { enabled: adoption.deploy },
+        deploy: manifest::Capability {
+            enabled: adoption.deploy,
+        },
     };
     Manifest::save_new(root, &manifest)?;
     Ok(())

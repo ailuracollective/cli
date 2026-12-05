@@ -97,10 +97,10 @@ mod tests {
     use std::fs;
 
     use super::fold_common;
+    use crate::application::engine::CommonRequest;
     use crate::cli::InitRequest;
     use crate::standard::adoption::{Adoption, CodeownersMode};
     use crate::standard::config::Config;
-    use crate::application::engine::CommonRequest;
     use crate::test_support::TempDir;
 
     fn request() -> InitRequest {

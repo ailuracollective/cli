@@ -47,7 +47,12 @@ impl Store {
         Ok(RepositoryStore { root })
     }
 
-    fn publish(&self, reference: &str, tarball: &[u8], replace: bool) -> Result<PathBuf, CacheError> {
+    fn publish(
+        &self,
+        reference: &str,
+        tarball: &[u8],
+        replace: bool,
+    ) -> Result<PathBuf, CacheError> {
         validate_reference(reference)?;
         let target = self.versions.join(reference);
         let staging = staging_dir(&self.versions)?;
@@ -143,7 +148,10 @@ impl RepositoryStore {
         Ok(self.cached_with_commit(reference)?.map(|(path, _)| path))
     }
 
-    pub fn cached_with_commit(&self, reference: &str) -> Result<Option<(PathBuf, String)>, CacheError> {
+    pub fn cached_with_commit(
+        &self,
+        reference: &str,
+    ) -> Result<Option<(PathBuf, String)>, CacheError> {
         let alias = self.alias_path(reference)?;
         match fs::read_to_string(alias) {
             Ok(commit) => {
@@ -160,7 +168,11 @@ impl RepositoryStore {
             return Ok(None);
         }
         let path = self.root.join("objects").join(commit);
-        Ok(path.symlink_metadata().ok().filter(|m| m.is_dir()).map(|_| path))
+        Ok(path
+            .symlink_metadata()
+            .ok()
+            .filter(|m| m.is_dir())
+            .map(|_| path))
     }
 
     pub fn publish(&self, commit: &str, tarball: &[u8]) -> Result<PathBuf, CacheError> {
@@ -196,7 +208,9 @@ pub fn is_commit(value: &str) -> bool {
 
 pub fn repository_parts(repo: &str) -> Result<(&str, &str), CacheError> {
     repo.split_once('/')
-        .filter(|(owner, name)| is_repo_segment(owner) && is_repo_segment(name) && *name != "." && *name != "..")
+        .filter(|(owner, name)| {
+            is_repo_segment(owner) && is_repo_segment(name) && *name != "." && *name != ".."
+        })
         .ok_or_else(|| CacheError::InvalidRepository { value: repo.into() })
 }
 
@@ -273,7 +287,10 @@ pub fn versions_root() -> Result<PathBuf, CacheError> {
     versions_root_in(config_home.as_deref(), home.as_deref())
 }
 
-fn versions_root_in(config_home: Option<&Path>, home: Option<&Path>) -> Result<PathBuf, CacheError> {
+fn versions_root_in(
+    config_home: Option<&Path>,
+    home: Option<&Path>,
+) -> Result<PathBuf, CacheError> {
     let base = match config_home {
         Some(config_home) => config_home.to_path_buf(),
         None => match home {
@@ -318,7 +335,9 @@ mod tests {
             header.set_size(content.len() as u64);
             header.set_mode(0o644);
             header.set_cksum();
-            builder.append_data(&mut header, format!("root/{file}"), content).unwrap();
+            builder
+                .append_data(&mut header, format!("root/{file}"), content)
+                .unwrap();
             let encoder = builder.into_inner().unwrap();
             encoder.finish().unwrap();
         }
@@ -345,7 +364,9 @@ mod tests {
     fn rejects_invalid_commit() {
         let dir = tempdir("badcommit");
         let store = Store::at(dir.clone()).for_repository("acme/repo").unwrap();
-        let err = store.publish("not-a-commit", &tarball("a.txt", b"hi")).unwrap_err();
+        let err = store
+            .publish("not-a-commit", &tarball("a.txt", b"hi"))
+            .unwrap_err();
         assert!(matches!(err, CacheError::InvalidCommit { .. }));
         let _ = fs::remove_dir_all(dir);
     }
@@ -389,7 +410,9 @@ mod tests {
     fn rejects_invalid_reference() {
         let dir = tempdir("badref");
         let store = Store::at(dir.clone()).for_repository("acme/repo").unwrap();
-        let err = store.remember("../evil", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap_err();
+        let err = store
+            .remember("../evil", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+            .unwrap_err();
         assert!(matches!(err, CacheError::InvalidReference { .. }));
         let _ = fs::remove_dir_all(dir);
     }

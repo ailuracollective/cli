@@ -65,8 +65,6 @@ impl DeleteReport {
 
 pub use crate::domain::labels::reconciliation::CaseMismatch;
 
-
-
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("label manifest is invalid: {reason}")]

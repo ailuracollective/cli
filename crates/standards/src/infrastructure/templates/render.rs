@@ -51,7 +51,11 @@ pub fn render(snapshot: &Snapshot, adoption: &Adoption) -> Result<Vec<Rendered>,
     Ok(rendered)
 }
 
-fn copy_verbatim(snapshot: &Snapshot, artifact: &str, rendered: &mut Vec<Rendered>) -> Result<(), Error> {
+fn copy_verbatim(
+    snapshot: &Snapshot,
+    artifact: &str,
+    rendered: &mut Vec<Rendered>,
+) -> Result<(), Error> {
     for relative in snapshot.walk(artifact)? {
         rendered.push(Rendered {
             path: relative.clone(),

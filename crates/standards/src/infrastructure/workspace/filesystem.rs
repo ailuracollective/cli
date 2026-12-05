@@ -80,11 +80,7 @@ impl Plan {
 pub use crate::infrastructure::templates::render::Rendered;
 
 /// Builds the plan without touching the target.
-pub fn plan(
-    snapshot: &Snapshot,
-    rendered: Vec<Rendered>,
-    target: &Path,
-) -> Result<Plan, Error> {
+pub fn plan(snapshot: &Snapshot, rendered: Vec<Rendered>, target: &Path) -> Result<Plan, Error> {
     let mut entries = Vec::new();
     let _ = snapshot;
     for rendered in rendered {

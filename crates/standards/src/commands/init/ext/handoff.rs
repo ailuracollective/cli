@@ -75,7 +75,9 @@ pub(crate) fn emit_common(
 }
 
 /// A flag answers the question; only an explicit one silences the prompt.
-fn decided_by_flags_common(request: &crate::application::engine::CommonRequest) -> Option<Delivery> {
+fn decided_by_flags_common(
+    request: &crate::application::engine::CommonRequest,
+) -> Option<Delivery> {
     if request.no_handoff {
         Some(Delivery::Nothing)
     } else if request.clipboard {
@@ -189,10 +191,10 @@ mod tests {
     use std::fs;
 
     use super::{Delivery, HANDOFF, decided_by_flags_common, emit_common};
-    use crate::cli::InitRequest;
     use crate::application::engine::CommonRequest;
-    use crate::test_support::TempDir;
+    use crate::cli::InitRequest;
     use crate::infrastructure::cache::Snapshot;
+    use crate::test_support::TempDir;
 
     fn request() -> InitRequest {
         InitRequest {

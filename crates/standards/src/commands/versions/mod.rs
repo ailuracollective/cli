@@ -190,12 +190,17 @@ fn run_scoped(
 }
 
 fn local_output(store: &Store, repo: &str) -> Result<VersionsOutput, Error> {
-    let repo_store = store.for_repository(repo).map_err(crate::commands::shared::runtime::map_cache_error)?;
-    let versions = repo_store.installed().map_err(crate::commands::shared::runtime::map_cache_error)?;
+    let repo_store = store
+        .for_repository(repo)
+        .map_err(crate::commands::shared::runtime::map_cache_error)?;
+    let versions = repo_store
+        .installed()
+        .map_err(crate::commands::shared::runtime::map_cache_error)?;
     let mut items = Vec::new();
     for version in &versions {
         let commit = repo_store
-            .cached_with_commit(version).map_err(crate::commands::shared::runtime::map_cache_error)?
+            .cached_with_commit(version)
+            .map_err(crate::commands::shared::runtime::map_cache_error)?
             .map(|(_, c)| c)
             .filter(|c| !c.is_empty());
         items.push(LocalVersion {
@@ -215,11 +220,18 @@ fn remote_output(
     repo: &str,
     store: &Store,
 ) -> Result<VersionsOutput, Error> {
-    let repo_store = store.for_repository(repo).map_err(crate::commands::shared::runtime::map_cache_error)?;
-    let versions = transport.versions().map_err(crate::commands::shared::runtime::map_source_error)?;
+    let repo_store = store
+        .for_repository(repo)
+        .map_err(crate::commands::shared::runtime::map_cache_error)?;
+    let versions = transport
+        .versions()
+        .map_err(crate::commands::shared::runtime::map_source_error)?;
     let mut items = Vec::new();
     for (index, version) in versions.iter().enumerate() {
-        let downloaded = repo_store.cached(version).map_err(crate::commands::shared::runtime::map_cache_error)?.is_some();
+        let downloaded = repo_store
+            .cached(version)
+            .map_err(crate::commands::shared::runtime::map_cache_error)?
+            .is_some();
         items.push(RemoteVersion {
             number: index + 1,
             version: version.clone(),
@@ -240,7 +252,9 @@ fn download_output(
 ) -> Result<VersionsOutput, Error> {
     let reference = match requested.parse::<usize>() {
         Ok(number) => {
-            let versions = transport.versions().map_err(crate::commands::shared::runtime::map_source_error)?;
+            let versions = transport
+                .versions()
+                .map_err(crate::commands::shared::runtime::map_source_error)?;
             if number == 0 || number > versions.len() {
                 return Err(Error::NoVersionNumber {
                     requested: number,
@@ -257,7 +271,10 @@ fn download_output(
     let cache = CachePolicy::ReadWrite;
     // If not refresh and cached, reuse.
     if !refresh {
-        if let Some((path, commit)) = store.cached_with_commit(&reference).map_err(crate::commands::shared::runtime::map_cache_error)? {
+        if let Some((path, commit)) = store
+            .cached_with_commit(&reference)
+            .map_err(crate::commands::shared::runtime::map_cache_error)?
+        {
             return Ok(VersionsOutput::Download(DownloadOutput {
                 version: reference,
                 path: path.display().to_string(),
@@ -267,18 +284,30 @@ fn download_output(
         }
     }
     // resolve commit and fetch
-    let commit = transport.resolve_commit(&reference).map_err(crate::commands::shared::runtime::map_source_error)?.to_ascii_lowercase();
+    let commit = transport
+        .resolve_commit(&reference)
+        .map_err(crate::commands::shared::runtime::map_source_error)?
+        .to_ascii_lowercase();
     let downloaded;
-    let path = if let Some(path) = store.object(&commit).map_err(crate::commands::shared::runtime::map_cache_error)? {
+    let path = if let Some(path) = store
+        .object(&commit)
+        .map_err(crate::commands::shared::runtime::map_cache_error)?
+    {
         downloaded = false;
         path
     } else {
-        let tarball = transport.fetch(&commit).map_err(crate::commands::shared::runtime::map_source_error)?;
-        let path = store.publish(&commit, &tarball).map_err(crate::commands::shared::runtime::map_cache_error)?;
+        let tarball = transport
+            .fetch(&commit)
+            .map_err(crate::commands::shared::runtime::map_source_error)?;
+        let path = store
+            .publish(&commit, &tarball)
+            .map_err(crate::commands::shared::runtime::map_cache_error)?;
         downloaded = true;
         path
     };
-    store.remember(&reference, &commit).map_err(crate::commands::shared::runtime::map_cache_error)?;
+    store
+        .remember(&reference, &commit)
+        .map_err(crate::commands::shared::runtime::map_cache_error)?;
     let _ = (source, cache);
     Ok(VersionsOutput::Download(DownloadOutput {
         version: reference,
@@ -287,5 +316,3 @@ fn download_output(
         downloaded,
     }))
 }
-
-

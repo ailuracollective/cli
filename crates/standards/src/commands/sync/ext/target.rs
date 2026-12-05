@@ -74,9 +74,7 @@ pub(in crate::commands::sync) fn parse_target_repo(repo: &str) -> Result<String,
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        TargetDecision, TargetRepo, parse_target_repo, target_decision,
-    };
+    use super::{TargetDecision, TargetRepo, parse_target_repo, target_decision};
     use crate::cli::SyncTarget;
     use crate::infrastructure::git::repository::{github_slug_from_remote, is_owner_repo};
 
