@@ -38,10 +38,40 @@ pub trait SourceProvider {
     fn fetch(&self, reference: &str) -> SourceResult<Vec<u8>>;
 }
 
-/// Snapshot storage port.
-pub trait SnapshotStorage {
+/// Repository-scoped cache port.
+pub trait RepositoryCache {
     fn cached_with_commit(&self, reference: &str) -> SourceResult<Option<(PathBuf, String)>>;
     fn object(&self, commit: &str) -> SourceResult<Option<PathBuf>>;
     fn publish(&self, commit: &str, tarball: &[u8]) -> SourceResult<PathBuf>;
     fn remember(&self, reference: &str, commit: &str) -> SourceResult<()>;
+    fn installed(&self) -> SourceResult<Vec<String>>;
+    fn root_label(&self) -> String;
+}
+
+/// Factory for repository cache and disposable acquisitions.
+pub trait CacheStore {
+    fn for_repository(&self, repo: &str) -> SourceResult<Box<dyn RepositoryCache>>;
+    fn disposable(&self) -> SourceResult<Box<dyn RepositoryCache>>;
+    fn root_label(&self) -> String;
+}
+
+/// Snapshot reader port for inspection use cases.
+pub trait SnapshotReader {
+    fn origin(&self) -> &str;
+    fn is_dir(&self, path: &str) -> bool;
+    fn list(&self, path: &str) -> SourceResult<Vec<SnapshotEntry>>;
+    fn read_bytes(&self, path: &str) -> SourceResult<Vec<u8>>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SnapshotEntry {
+    pub path: String,
+    pub dir: bool,
+    pub size: u64,
+}
+
+/// Opens source provider and cache store for a repository.
+pub trait SourcesGateway: Send + Sync {
+    fn source_provider(&self, repo: &str) -> SourceResult<Box<dyn SourceProvider>>;
+    fn cache_store(&self) -> SourceResult<Box<dyn CacheStore>>;
 }

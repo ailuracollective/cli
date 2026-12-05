@@ -47,6 +47,41 @@ impl Store {
         Ok(RepositoryStore { root })
     }
 
+    /// Disposable store for dry-run acquisitions (no persistent writes to the user store).
+    pub fn disposable_store() -> Result<RepositoryStore, CacheError> {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let base = std::env::temp_dir().join(format!(
+            "ailura-dry-run-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&base)?;
+        Ok(RepositoryStore { root: base })
+    }
+}
+
+impl crate::application::ports::CacheStore for Store {
+    fn for_repository(
+        &self,
+        repo: &str,
+    ) -> crate::application::ports::SourceResult<Box<dyn crate::application::ports::RepositoryCache>>
+    {
+        Ok(Box::new(Store::for_repository(self, repo)?))
+    }
+
+    fn disposable(
+        &self,
+    ) -> crate::application::ports::SourceResult<Box<dyn crate::application::ports::RepositoryCache>>
+    {
+        Ok(Box::new(Store::disposable_store()?))
+    }
+
+    fn root_label(&self) -> String {
+        self.root().display().to_string()
+    }
+}
+
+impl Store {
     fn publish(
         &self,
         reference: &str,
@@ -261,6 +296,42 @@ fn decode(value: &str) -> Option<String> {
     String::from_utf8(bytes?).ok()
 }
 
+impl crate::application::ports::RepositoryCache for RepositoryStore {
+    fn cached_with_commit(
+        &self,
+        reference: &str,
+    ) -> crate::application::ports::SourceResult<Option<(PathBuf, String)>> {
+        RepositoryStore::cached_with_commit(self, reference).map_err(Into::into)
+    }
+
+    fn object(&self, commit: &str) -> crate::application::ports::SourceResult<Option<PathBuf>> {
+        RepositoryStore::object(self, commit).map_err(Into::into)
+    }
+
+    fn publish(
+        &self,
+        commit: &str,
+        tarball: &[u8],
+    ) -> crate::application::ports::SourceResult<PathBuf> {
+        RepositoryStore::publish(self, commit, tarball).map_err(Into::into)
+    }
+
+    fn remember(
+        &self,
+        reference: &str,
+        commit: &str,
+    ) -> crate::application::ports::SourceResult<()> {
+        RepositoryStore::remember(self, reference, commit).map_err(Into::into)
+    }
+
+    fn installed(&self) -> crate::application::ports::SourceResult<Vec<String>> {
+        RepositoryStore::installed(self).map_err(Into::into)
+    }
+
+    fn root_label(&self) -> String {
+        self.root.display().to_string()
+    }
+}
 fn staging_dir(parent: &Path) -> Result<PathBuf, CacheError> {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     fs::create_dir_all(parent)?;

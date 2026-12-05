@@ -1,4 +1,5 @@
 pub mod init;
+pub mod inputs;
 pub mod list;
 pub mod lock;
 pub mod shared;

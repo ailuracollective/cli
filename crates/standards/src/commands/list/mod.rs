@@ -1,29 +1,22 @@
 use std::io::{self, Write};
+use std::sync::Arc;
 
-use serde::Serialize;
+use crate::application::inspection;
+use crate::application::ports::SourcesGateway;
+use crate::application::sources::{self, CachePolicy};
+use crate::commands::inputs::scope::{ScopeArgs, to_source_kind};
 
-use crate::Error;
-use crate::cli::ScopeArgs;
-use crate::commands::shared::{
-    AILURA_STANDARD_PATH, Artifact, STANDARD_PATH, artifact_from_entry, snapshot_from_scope,
-    split_origin,
-};
-use crate::infrastructure::cache::Snapshot;
-
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-pub struct ListRoot {
-    pub path: String,
-    pub artifacts: Vec<Artifact>,
+#[derive(Debug, clap::Args)]
+pub struct ListInput {
+    #[command(flatten)]
+    pub scope: ScopeArgs,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-pub struct ListOutput {
-    pub repository: String,
-    pub revision: String,
-    pub roots: Vec<ListRoot>,
+pub struct List {
+    pub gateway: Arc<dyn SourcesGateway>,
 }
 
-impl cli_core::output::RenderOutput for ListOutput {
+impl cli_core::output::RenderOutput for inspection::ListOutput {
     fn render_human(&self, stdout: &mut dyn Write) -> io::Result<()> {
         let origin = format!("{}@{}", self.repository, self.revision);
         for root in &self.roots {
@@ -41,17 +34,9 @@ impl cli_core::output::RenderOutput for ListOutput {
     }
 }
 
-#[derive(Debug, clap::Args)]
-pub struct ListInput {
-    #[command(flatten)]
-    pub scope: ScopeArgs,
-}
-
-pub struct List;
-
 impl cli_core::Command for List {
     type Input = ListInput;
-    type Output = ListOutput;
+    type Output = inspection::ListOutput;
 
     fn metadata() -> cli_core::CommandMetadata {
         cli_core::CommandMetadata::new(
@@ -66,85 +51,24 @@ impl cli_core::Command for List {
         input: Self::Input,
         _ctx: &mut cli_core::CommandContext<'_>,
     ) -> cli_core::CommandResult<Self::Output> {
-        let (snapshot, _) = snapshot_from_scope(&input.scope).map_err(|e| e.to_command_error())?;
-        build_list(&snapshot).map_err(|e| e.to_command_error())
-    }
-}
-
-fn build_list(snapshot: &Snapshot) -> Result<ListOutput, Error> {
-    let (repository, revision) = split_origin(snapshot.origin());
-    let mut roots = Vec::new();
-    let mut listed_any = false;
-    for path in [AILURA_STANDARD_PATH, STANDARD_PATH] {
-        if snapshot.is_dir(path) {
-            let entries = snapshot.list(path)?;
-            roots.push(ListRoot {
-                path: path.to_string(),
-                artifacts: entries.iter().map(artifact_from_entry).collect(),
-            });
-            listed_any = true;
-        }
-    }
-    if !listed_any {
-        return Err(Error::NotFound {
-            path: AILURA_STANDARD_PATH.to_string(),
-        });
-    }
-    Ok(ListOutput {
-        repository,
-        revision,
-        roots,
-    })
-}
-
-#[cfg(test)]
-mod tests {
-    use std::fs;
-
-    use super::build_list;
-    use crate::infrastructure::cache::Snapshot;
-    use crate::test_support::TempDir;
-
-    fn snapshot() -> (TempDir, Snapshot) {
-        let temp = TempDir::new();
-        fs::create_dir_all(temp.path().join(".github/ISSUE_TEMPLATE")).expect("mkdir");
-        fs::write(temp.path().join(".github/labels.yml"), "- name: bug\n").expect("write");
-        fs::write(
-            temp.path().join(".github/ISSUE_TEMPLATE/bug.yml"),
-            "name: Bug\n",
+        let provider = self
+            .gateway
+            .source_provider(input.scope.repo())
+            .map_err(map_err)?;
+        let store = self.gateway.cache_store().map_err(map_err)?;
+        let source = to_source_kind(&input.scope.source());
+        let resolved = sources::resolve_with_ports(
+            input.scope.repo(),
+            &source,
+            provider.as_ref(),
+            store.as_ref(),
+            CachePolicy::ReadWrite,
         )
-        .expect("write");
-        fs::write(temp.path().join("CODEOWNERS"), "* @acme").expect("write");
-
-        let snapshot = Snapshot::new("acme/standards@v9.9.9", temp.path().to_path_buf());
-        (temp, snapshot)
+        .map_err(map_err)?;
+        inspection::build_list(&resolved.snapshot).map_err(map_err)
     }
+}
 
-    #[test]
-    fn list_builds_structured_output() {
-        let (_temp, snapshot) = snapshot();
-        let out = build_list(&snapshot).expect("list");
-        assert_eq!(out.repository, "acme/standards");
-        assert_eq!(out.revision, "v9.9.9");
-        assert!(
-            out.roots
-                .iter()
-                .flat_map(|r| r.artifacts.iter())
-                .any(|a| a.path == ".github/labels.yml")
-        );
-    }
-
-    #[test]
-    fn list_human_renders_origin_and_entries() {
-        use cli_core::output::RenderOutput;
-        let (_temp, snapshot) = snapshot();
-        let out = build_list(&snapshot).expect("list");
-        let mut stdout = Vec::new();
-        out.render_human(&mut stdout).expect("render");
-        let text = String::from_utf8(stdout).unwrap();
-        assert!(text.contains("acme/standards@v9.9.9:.github"), "{text}");
-        assert!(text.contains(".github/labels.yml"), "{text}");
-        assert!(text.contains(".github/ISSUE_TEMPLATE/"), "{text}");
-        assert!(!text.contains("CODEOWNERS"), "{text}");
-    }
+fn map_err(err: crate::application::ports::SourceError) -> cli_core::CommandError {
+    crate::Error::from(err).to_command_error()
 }

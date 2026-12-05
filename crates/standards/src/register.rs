@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use clap::{ArgMatches, Args, FromArgMatches};
 use cli_core::{
     CommandContext, CommandError, CommandMetadata, Group, OutputFormat, RegistrationError, Registry,
@@ -5,9 +7,18 @@ use cli_core::{
 
 use crate::RunContext;
 use crate::cli::{Command, RefArgs, ScopeArgs, Standards};
+use crate::infrastructure::gateway::DefaultGateway;
 
 /// Registers the Standards command group. Single exported registration function (S1/#24).
 pub fn register(registry: &mut Registry) -> Result<(), RegistrationError> {
+    register_with_gateway(registry, Arc::new(DefaultGateway))
+}
+
+/// Registers Standards with an injected gateway (for tests/DI).
+pub fn register_with_gateway(
+    registry: &mut Registry,
+    gateway: Arc<dyn crate::application::ports::SourcesGateway>,
+) -> Result<(), RegistrationError> {
     let mut group = Group::new(
         "standards",
         "Inspect the GitHub standard used across ailuracollective repositories.",
@@ -17,9 +28,13 @@ pub fn register(registry: &mut Registry) -> Result<(), RegistrationError> {
         group = group.arg(arg);
     }
 
-    group.register(crate::commands::list::List)?;
-    group.register(crate::commands::show::Show)?;
-    group.register(crate::commands::versions::Versions)?;
+    group.register(crate::commands::list::List {
+        gateway: gateway.clone(),
+    })?;
+    group.register(crate::commands::show::Show {
+        gateway: gateway.clone(),
+    })?;
+    group.register(crate::commands::versions::Versions { gateway })?;
 
     // TEMPORARY (#24, removal owner #11/#12): raw adapters for init/update/lock/sync.
     register_legacy(&mut group)?;

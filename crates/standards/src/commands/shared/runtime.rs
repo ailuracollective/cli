@@ -1,14 +1,6 @@
 use crate::Error;
 use crate::application::ports::SourceError;
-use crate::infrastructure::cache::Store;
-use crate::infrastructure::github::sources::{GitHubSource, ReqwestRunner};
-
-/// Wires the real remote and the user's store for one command invocation.
-pub(crate) fn compose(repo: &str) -> Result<(GitHubSource<ReqwestRunner>, Store), Error> {
-    let gh = GitHubSource::new(repo).map_err(map_source_error)?;
-    let store = Store::open().map_err(map_cache_error)?;
-    Ok((gh, store))
-}
+use crate::infrastructure::cache::CacheError;
 
 pub(crate) fn map_source_error(err: SourceError) -> Error {
     match err {
@@ -30,17 +22,15 @@ pub(crate) fn map_source_error(err: SourceError) -> Error {
     }
 }
 
-pub(crate) fn map_cache_error(err: crate::infrastructure::cache::CacheError) -> Error {
+pub(crate) fn map_cache_error(err: CacheError) -> Error {
     match err {
-        crate::infrastructure::cache::CacheError::InvalidRepository { value } => {
-            Error::Repo { value }
-        }
-        crate::infrastructure::cache::CacheError::InvalidReference { value } => {
+        CacheError::InvalidRepository { value } => Error::Repo { value },
+        CacheError::InvalidReference { value } => {
             Error::Remote(format!("invalid reference '{value}'"))
         }
-        crate::infrastructure::cache::CacheError::InvalidCommit { value } => {
+        CacheError::InvalidCommit { value } => {
             Error::Remote(format!("invalid commit id '{value}'"))
         }
-        crate::infrastructure::cache::CacheError::Io(e) => Error::Io(e),
+        CacheError::Io(e) => Error::Io(e),
     }
 }

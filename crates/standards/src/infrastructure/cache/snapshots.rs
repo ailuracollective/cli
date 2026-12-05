@@ -2,6 +2,7 @@ use std::io;
 use std::path::PathBuf;
 
 use crate::Error;
+use crate::application::ports::{SnapshotEntry, SnapshotReader, SourceError, SourceResult};
 
 pub use ailura_standard::domain::snapshot::Entry;
 
@@ -43,6 +44,29 @@ impl Snapshot {
     }
 }
 
+impl SnapshotReader for Snapshot {
+    fn origin(&self) -> &str {
+        Snapshot::origin(self)
+    }
+    fn is_dir(&self, path: &str) -> bool {
+        Snapshot::is_dir(self, path)
+    }
+    fn list(&self, path: &str) -> SourceResult<Vec<SnapshotEntry>> {
+        let entries = Snapshot::list(self, path).map_err(map_source_err)?;
+        Ok(entries
+            .into_iter()
+            .map(|e| SnapshotEntry {
+                path: e.path,
+                dir: e.dir,
+                size: e.size,
+            })
+            .collect())
+    }
+    fn read_bytes(&self, path: &str) -> SourceResult<Vec<u8>> {
+        Snapshot::read_bytes(self, path).map_err(map_source_err)
+    }
+}
+
 fn map_err(err: io::Error) -> Error {
     if err.kind() == io::ErrorKind::NotFound {
         let msg = err.to_string();
@@ -55,4 +79,14 @@ fn map_err(err: io::Error) -> Error {
         return Error::NotText { path };
     }
     Error::Io(err)
+}
+
+fn map_source_err(err: Error) -> SourceError {
+    match err {
+        Error::NotFound { path } => SourceError::NotFound { path },
+        Error::NotText { path } => SourceError::NotText { path },
+        Error::Io(e) => SourceError::Io(e),
+        Error::Remote(msg) => SourceError::Remote(msg),
+        other => SourceError::Remote(other.to_string()),
+    }
 }

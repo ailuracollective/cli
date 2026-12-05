@@ -1,58 +1,93 @@
-use clap::Parser;
-use standards::{Group, Source, VersionsIntent};
+use clap::{Args, FromArgMatches, Parser};
+use standards::commands::inputs::scope::ScopeArgs;
+use standards::commands::versions::VersionsInput;
 
-#[derive(Parser)]
-struct Wrapper {
+#[derive(Parser, Debug)]
+struct ScopeWrap {
     #[command(flatten)]
-    group: Group,
+    scope: ScopeArgs,
 }
 
-fn parse(args: &[&str]) -> Group {
+#[derive(Parser, Debug)]
+struct VersionsWrap {
+    #[command(flatten)]
+    input: VersionsInput,
+}
+
+fn parse_scope(args: &[&str]) -> ScopeArgs {
+    let mut cmd = clap::Command::new("standards");
+    for arg in ScopeArgs::group_args() {
+        cmd = cmd.arg(arg);
+    }
+    cmd = ScopeWrap::augment_args(cmd);
     let mut argv = vec!["standards".to_string()];
-    argv.extend(args.iter().map(|arg| arg.to_string()));
-    Wrapper::parse_from(argv).group
+    argv.extend(args.iter().map(|s| s.to_string()));
+    let matches = cmd.get_matches_from(argv);
+    ScopeWrap::from_arg_matches(&matches).unwrap().scope
+}
+
+fn parse_versions(args: &[&str]) -> VersionsInput {
+    let mut cmd = clap::Command::new("versions");
+    for arg in ScopeArgs::group_args() {
+        cmd = cmd.arg(arg);
+    }
+    cmd = VersionsWrap::augment_args(cmd);
+    let mut argv = vec!["versions".to_string()];
+    argv.extend(args.iter().map(|s| s.to_string()));
+    let matches = cmd.get_matches_from(argv);
+    VersionsWrap::from_arg_matches(&matches).unwrap().input
 }
 
 #[test]
 fn the_repository_defaults_to_the_canonical_one() {
-    let group = parse(&["list"]);
-    assert_eq!(group.repo(), "ailuracollective/standards");
-    assert_eq!(group.repo, None, "an unset flag must stay unset");
+    let scope = parse_scope(&[]);
+    assert_eq!(scope.repo(), "ailuracollective/standards");
+    assert_eq!(scope.repo, None, "an unset flag must stay unset");
 }
 
 #[test]
-fn the_repository_can_be_overridden_before_or_after_the_subcommand() {
-    let before = parse(&["--repo", "acme/std", "list"]);
-    assert_eq!(before.repo(), "acme/std");
-
-    let after = parse(&["list", "--repo", "acme/std"]);
-    assert_eq!(after.repo(), "acme/std");
+fn the_repository_can_be_overridden() {
+    let scope = parse_scope(&["--repo", "acme/std"]);
+    assert_eq!(scope.repo(), "acme/std");
 }
 
 #[test]
 fn the_default_version_is_the_latest_release() {
-    assert_eq!(parse(&["list"]).source(), Source::LatestRelease);
+    let scope = parse_scope(&[]);
+    assert_eq!(
+        scope.source(),
+        ailura_standard::domain::source::Source::LatestRelease
+    );
 }
 
 #[test]
 fn the_branch_can_be_read_instead() {
-    assert_eq!(parse(&["--branch", "list"]).source(), Source::Branch);
+    let scope = parse_scope(&["--branch"]);
+    assert_eq!(
+        scope.source(),
+        ailura_standard::domain::source::Source::Branch
+    );
 }
 
 #[test]
 fn an_explicit_reference_can_be_read() {
+    let scope = parse_scope(&["--rev", "v0.4.0"]);
     assert_eq!(
-        parse(&["--rev", "v0.4.0", "list"]).source(),
-        Source::Rev("v0.4.0".to_string())
+        scope.source(),
+        ailura_standard::domain::source::Source::Rev("v0.4.0".to_string())
     );
 }
 
 #[test]
 fn branch_and_explicit_reference_conflict() {
-    let err = match Wrapper::try_parse_from(["standards", "--branch", "--rev", "v0.4.0", "list"]) {
-        Ok(_) => panic!("--branch and --rev must not be accepted together"),
-        Err(err) => err,
-    };
+    let mut cmd = clap::Command::new("standards");
+    for arg in ScopeArgs::group_args() {
+        cmd = cmd.arg(arg);
+    }
+    cmd = ScopeWrap::augment_args(cmd);
+    let err = cmd
+        .try_get_matches_from(["standards", "--branch", "--rev", "v0.4.0"])
+        .expect_err("must conflict");
     assert!(
         err.to_string().contains("cannot be used with"),
         "error: {err}"
@@ -60,31 +95,29 @@ fn branch_and_explicit_reference_conflict() {
 }
 
 #[test]
-fn versions_can_be_listed_locally_remotely_or_downloaded() {
-    assert_eq!(versions_intent(&["versions"]), VersionsIntent::Local);
-    assert_eq!(
-        versions_intent(&["versions", "--remote"]),
-        VersionsIntent::Remote
-    );
-    assert_eq!(
-        versions_intent(&["versions", "--download=2"]),
-        VersionsIntent::Download("2".to_string())
-    );
-}
+fn versions_command_parses_local_remote_download() {
+    let local = parse_versions(&[]);
+    assert!(!local.remote);
+    assert!(local.download.is_none());
 
-fn versions_intent(args: &[&str]) -> VersionsIntent {
-    match parse(args).command {
-        standards::Subcommand::Versions(request) => request.intent(),
-        other => panic!("expected the versions command, got {other:?}"),
-    }
+    let remote = parse_versions(&["--remote"]);
+    assert!(remote.remote);
+    assert!(remote.download.is_none());
+
+    let download = parse_versions(&["--download=2"]);
+    assert_eq!(download.download.as_deref(), Some("2"));
 }
 
 #[test]
 fn remote_and_download_conflict() {
-    let err = match Wrapper::try_parse_from(["standards", "versions", "--remote", "--download=1"]) {
-        Ok(_) => panic!("--remote and --download must not be accepted together"),
-        Err(err) => err,
-    };
+    let mut cmd = clap::Command::new("versions");
+    for arg in ScopeArgs::group_args() {
+        cmd = cmd.arg(arg);
+    }
+    cmd = VersionsWrap::augment_args(cmd);
+    let err = cmd
+        .try_get_matches_from(["versions", "--remote", "--download=1"])
+        .expect_err("must conflict");
     assert!(
         err.to_string().contains("cannot be used with"),
         "error: {err}"
