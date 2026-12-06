@@ -8,7 +8,7 @@ use crate::application::pr_checks::{CheckGateway, CheckReport, verify};
 
 #[derive(Debug, clap::Args)]
 pub struct CheckInput {
-    #[arg(long, value_name = "OWNER/REPO")]
+    #[arg(long = "target-repo", value_name = "OWNER/REPO")]
     repo: String,
     #[arg(long)]
     pr: u64,
