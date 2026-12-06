@@ -7,3 +7,5 @@ pub mod show;
 pub mod sync;
 pub mod update;
 pub mod versions;
+
+pub(crate) mod pr_checks;
