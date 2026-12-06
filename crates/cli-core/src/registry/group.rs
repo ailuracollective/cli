@@ -213,6 +213,14 @@ impl Group {
         Ok(self)
     }
 
+    pub fn register_group(&mut self, group: Group) -> Result<&mut Self, RegistrationError> {
+        let meta = group.metadata;
+        validate_name(&self.names, &meta)?;
+        record_name(&mut self.names, &meta);
+        self.commands.push(Box::new(GroupAdapter { group }));
+        Ok(self)
+    }
+
     pub(crate) fn clap_command(&self) -> clap::Command {
         let mut cmd = clap::Command::new(self.metadata.name)
             .about(self.metadata.about)
