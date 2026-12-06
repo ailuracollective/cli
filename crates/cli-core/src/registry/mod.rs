@@ -5,8 +5,6 @@ use std::process::ExitCode;
 use clap::Arg;
 
 pub use self::group::Group;
-use self::group::GroupAdapter;
-use self::validation::{record_name, validate_name};
 use crate::command::{Command, CommandContext, Services};
 use crate::error::CommandError;
 use crate::execution::PlannedCommand;
@@ -53,10 +51,7 @@ impl Registry {
     }
 
     pub fn register_group(&mut self, group: Group) -> Result<&mut Self, RegistrationError> {
-        let meta = group.metadata;
-        validate_name(&self.root.names, &meta)?;
-        record_name(&mut self.root.names, &meta);
-        self.root.commands.push(Box::new(GroupAdapter { group }));
+        self.root.register_group(group)?;
         Ok(self)
     }
 
