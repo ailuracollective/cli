@@ -8,3 +8,5 @@ pub mod materialization;
 pub mod ports;
 pub mod sources;
 pub mod synchronization;
+
+pub(crate) mod pr_checks;

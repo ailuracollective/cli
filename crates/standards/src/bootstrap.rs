@@ -73,6 +73,9 @@ pub(crate) fn register_with_deps(
     group.register_planned(planned.update)?;
     group.register_planned(planned.lock)?;
     group.register_planned(planned.sync)?;
+    group.register(crate::commands::pr_checks::PrChecks(Box::new(
+        crate::infrastructure::pr_checks::GhCheckGateway,
+    )))?;
 
     registry.register_group(group)?;
     Ok(())
