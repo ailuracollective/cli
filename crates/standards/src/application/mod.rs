@@ -6,5 +6,6 @@ pub mod labels;
 pub mod locking;
 pub mod materialization;
 pub mod ports;
+pub(crate) mod pr_draft;
 pub mod sources;
 pub mod synchronization;

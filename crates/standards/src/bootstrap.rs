@@ -69,6 +69,9 @@ pub(crate) fn register_with_deps(
         gateway: gateway.clone(),
     })?;
     group.register(crate::commands::versions::Versions { gateway })?;
+    group.register(crate::commands::pr_draft::PrDraft(Box::new(
+        crate::infrastructure::pr_draft::GhDraftGateway,
+    )))?;
     group.register_planned(planned.init)?;
     group.register_planned(planned.update)?;
     group.register_planned(planned.lock)?;
